@@ -28,6 +28,7 @@ import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.source.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -115,7 +116,7 @@ private fun DiscoverContent(
         }
         item {
             Text(
-                text = stringResource(MR.strings.latest),
+                text = stringResource(MR.strings.label_recent_updates),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 16.dp, top = 12.dp),
             )
@@ -180,13 +181,21 @@ class DiscoverViewModel(
             val results = supervisorScope {
                 sources.map { source ->
                     async(dispatcher) {
-                        val popular = runCatching {
+                        val popular = try {
                             source.getPopularManga(1).mangas.map { it.toDomainManga(source.id) }
-                        }.getOrNull()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                         val latest = if (source.supportsLatest) {
-                            runCatching {
+                            try {
                                 source.getLatestUpdates(1).mangas.map { it.toDomainManga(source.id) }
-                            }.getOrNull()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
                         } else {
                             emptyList()
                         }
