@@ -1,0 +1,81 @@
+name: Import Mihon application core
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-mihon.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mihon-import-main
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Gahu
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Clone upstream Mihon
+        run: git clone --depth 1 https://github.com/mihonapp/mihon.git /tmp/mihon
+
+      - name: Copy application and build modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=/tmp/mihon
+          for path in app baseline-profile core-metadata core data domain gradle i18n icons presentation-core presentation-widget source-api source-local telemetry; do
+            if [[ ! -d "$src/$path" ]]; then
+              echo "::error::Required upstream directory missing: $path"
+              exit 1
+            fi
+            mkdir -p "$path"
+            rsync -a --delete "$src/$path/" "$path/"
+          done
+          for file in build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat .gitignore .gitattributes .editorconfig LICENSE; do
+            if [[ -f "$src/$file" ]]; then
+              cp "$src/$file" .
+            else
+              echo "::error::Required upstream build file missing: $file"
+              exit 1
+            fi
+          done
+          chmod +x gradlew
+          rm -f app/google-services.json
+          rm -f keystore.properties
+          cat > README.md <<'EOF'
+          # Gahu
+
+          Gahu currently contains the Mihon Android application codebase as its upstream foundation.
+
+          ## Upstream and attribution
+
+          This project is based on [Mihon](https://github.com/mihonapp/mihon).
+          The upstream project is licensed under the Apache License 2.0; its license and applicable notices are retained in this repository.
+          Original copyrights and notices remain with their respective holders. Changes made in this repository are maintained separately.
+
+          ## Build
+
+          Open this repository in Android Studio and build the app Android application module using the included Gradle wrapper.
+          EOF
+
+      - name: Commit imported source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No upstream changes to import."
+            exit 0
+          fi
+          git commit -m "Import Mihon application source and build modules"
+          git push origin HEAD:main
