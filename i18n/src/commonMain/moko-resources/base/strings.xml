@@ -35,6 +35,7 @@
     <string name="discover_source_error">Some sources could not be reached. Results from other sources are still shown.</string>
     <string name="discover_empty">No latest titles are available. Check your connection or source availability.</string>
     <string name="discover_open">Open source</string>
+    <string name="discover_refresh">Refresh</string>
     <string name="label_backup">Backup and restore</string>
     <string name="label_data_storage">Data and storage</string>
     <string name="label_stats">Statistics</string>
