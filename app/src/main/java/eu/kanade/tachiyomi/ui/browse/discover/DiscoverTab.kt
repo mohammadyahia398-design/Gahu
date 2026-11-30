@@ -191,60 +191,77 @@ class DiscoverViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
+            _state.value = State(isLoading = true)
 
-            val sources = runCatching { sourceManager.getOnlineSources() }.getOrElse {
-                _state.update { state -> state.copy(isLoading = false, hasFailures = true) }
+            val sources = try {
+                sourceManager.getOnlineSources().filter { it.supportsLatest }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _state.value = State(isLoading = false, hasFailures = true)
                 return@launch
-            }.filter { it.supportsLatest }
+            }
 
             val semaphore = Semaphore(4)
-            val results = coroutineScope {
-                sources.map { source ->
-                    async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            runCatching {
-                                withTimeout(25_000) {
-                                    val result = getRemoteManga(
-                                        source.id,
-                                        GetRemoteManga.QUERY_LATEST,
-                                        FilterList(),
-                                    ).load(
-                                        PagingSource.LoadParams.Refresh(
-                                            key = null,
-                                            loadSize = 10,
-                                            placeholdersEnabled = false,
-                                        ),
-                                    )
-                                    val manga = when (result) {
-                                        is PagingSource.LoadResult.Page -> result.data.distinctBy { it.url }
-                                        is PagingSource.LoadResult.Error -> throw result.throwable
-                                        is PagingSource.LoadResult.Invalid -> emptyList()
-                                    }
-                                    Section(
-                                        sourceId = source.id,
-                                        sourceName = source.name,
-                                        language = source.lang,
-                                        manga = manga,
-                                    )
-                                }
+            coroutineScope {
+                val results = Channel<Result<Section>>(Channel.BUFFERED)
+                val jobs = sources.map { source ->
+                    launch(Dispatchers.IO) {
+                        val result = try {
+                            semaphore.withPermit {
+                                Result.success(
+                                    withTimeout(25_000) {
+                                        val page = getRemoteManga(
+                                            source.id,
+                                            GetRemoteManga.QUERY_LATEST,
+                                            FilterList(),
+                                        ).load(
+                                            PagingSource.LoadParams.Refresh(
+                                                key = null,
+                                                loadSize = 10,
+                                                placeholdersEnabled = false,
+                                            ),
+                                        )
+                                        val manga = when (page) {
+                                            is PagingSource.LoadResult.Page -> page.data.distinctBy { it.url }
+                                            is PagingSource.LoadResult.Error -> throw page.throwable
+                                            is PagingSource.LoadResult.Invalid -> emptyList()
+                                        }
+                                        Section(
+                                            sourceId = source.id,
+                                            sourceName = source.name,
+                                            language = source.lang,
+                                            manga = manga,
+                                        )
+                                    },
+                                )
                             }
+                        } catch (error: Throwable) {
+                            if (error is CancellationException) throw error
+                            Result.failure(error)
                         }
+                        results.send(result)
                     }
-                }.awaitAll()
+                }
+
+                repeat(sources.size) {
+                    val result = results.receive()
+                    _state.update { current ->
+                        val section = result.getOrNull()
+                        current.copy(
+                            sections = if (section != null && section.manga.isNotEmpty()) {
+                                (current.sections + section).sortedBy { it.sourceName.lowercase() }
+                            } else {
+                                current.sections
+                            },
+                            hasFailures = current.hasFailures || result.isFailure,
+                        )
+                    }
+                }
+                jobs.joinAll()
+                results.close()
             }
 
-            val sections = results.mapNotNull { it.getOrNull() }
-                .filter { it.manga.isNotEmpty() }
-                .sortedBy { it.sourceName.lowercase() }
-
-            _state.update {
-                it.copy(
-                    sections = sections,
-                    isLoading = false,
-                    hasFailures = results.any { result -> result.isFailure },
-                )
-            }
+            _state.update { it.copy(isLoading = false) }
         }
     }
 
