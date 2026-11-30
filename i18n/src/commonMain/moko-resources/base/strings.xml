@@ -29,6 +29,13 @@
     <string name="label_upcoming">Upcoming</string>
     <string name="label_recent_manga">History</string>
     <string name="label_sources">Sources</string>
+    <string name="label_discover">Discover</string>
+    <string name="discover_latest_heading">Latest across sources</string>
+    <string name="discover_latest_subtitle">Recently updated titles from online sources that support latest listings.</string>
+    <string name="discover_source_error">Some sources could not be reached. Results from other sources are still shown.</string>
+    <string name="discover_empty">No latest titles are available. Check your connection or source availability.</string>
+    <string name="discover_open">Open source</string>
+    <string name="discover_refresh">Refresh</string>
     <string name="label_backup">Backup and restore</string>
     <string name="label_data_storage">Data and storage</string>
     <string name="label_stats">Statistics</string>

@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.TabbedScreen
+import eu.kanade.tachiyomi.ui.browse.discover.discoverTab
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
@@ -29,6 +30,7 @@ fun BrowseTab() {
     val extensionsSearchQuery by extensionsViewModel.searchQuery.collectAsStateWithLifecycle()
 
     val tabs = listOf(
+        discoverTab(),
         sourcesTab(),
         extensionsTab(extensionsViewModel),
         migrateSourceTab(),
@@ -49,7 +51,7 @@ fun BrowseTab() {
     }
 
     ResultEffect<BrowseShowExtensionsEvent> {
-        state.scrollToPage(1)
+        state.scrollToPage(2)
     }
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
