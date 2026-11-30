@@ -17,27 +17,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingSource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import tachiyomi.domain.manga.model.Manga
@@ -49,7 +51,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun discoverTab(): TabContent {
     val navigator = LocalNavigator.current
-    val viewModel = dev.zacsweers.metrox.viewmodel.metroViewModel<DiscoverViewModel>()
+    val viewModel = metroViewModel<DiscoverViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     return TabContent(
@@ -66,10 +68,21 @@ fun discoverTab(): TabContent {
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = stringResource(MR.strings.discover_latest_heading),
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(MR.strings.discover_latest_heading),
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            TextButton(
+                                onClick = viewModel::refresh,
+                                enabled = !state.isLoading,
+                            ) {
+                                Text(stringResource(MR.strings.discover_refresh))
+                            }
+                        }
                         Text(
                             text = stringResource(MR.strings.discover_latest_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
@@ -130,7 +143,7 @@ fun discoverTab(): TabContent {
                                 TextButton(
                                     onClick = {
                                         navigator.push(
-                                            mihon.core.navigation.BrowseSourceRoute(
+                                            BrowseSourceRoute(
                                                 section.sourceId,
                                                 GetRemoteManga.QUERY_LATEST,
                                             ),
