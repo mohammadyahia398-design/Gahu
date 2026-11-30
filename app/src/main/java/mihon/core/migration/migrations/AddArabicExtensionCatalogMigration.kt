@@ -21,7 +21,7 @@ class AddArabicExtensionCatalogMigration(
     private val sourcePreferences: SourcePreferences,
 ) : Migration {
 
-    override val version: Float = 35f
+    override val version: Float = Migration.ALWAYS
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         // Keep adult sources opt-in on fresh installs, without overriding an explicit user choice.
