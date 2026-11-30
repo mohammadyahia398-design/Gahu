@@ -10,7 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.State as ComposeState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,7 @@ fun discoverTab(): TabContent {
 @Composable
 private fun DiscoverContent(
     state: DiscoverViewModel.State,
-    getManga: @Composable (Manga) -> State<Manga>,
+    getManga: @Composable (Manga) -> ComposeState<Manga>,
     onClickManga: (Manga) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -225,7 +226,7 @@ class DiscoverViewModel(
     }
 
     @Composable
-    fun getManga(initialManga: Manga): State<Manga> {
+    fun getManga(initialManga: Manga): ComposeState<Manga> {
         return produceState(initialValue = initialManga) {
             getManga.subscribe(initialManga.url, initialManga.source)
                 .filterNotNull()
