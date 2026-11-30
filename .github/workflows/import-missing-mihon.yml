@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Import files missing from Mihon
+      - name: Import missing non-workflow files
         shell: bash
         run: |
           set -euo pipefail
@@ -23,8 +23,8 @@ jobs:
             --exclude='LICENCE*' \
             --exclude='NOTICE*' \
             --exclude='COPYING*' \
+            --exclude='.github/workflows/***' \
             /tmp/mihon/ "$GITHUB_WORKSPACE/"
-          rm -f .github/workflows/import-missing-mihon.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
