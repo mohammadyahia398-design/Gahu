@@ -205,7 +205,8 @@ class DiscoverViewModel(
                                     )
                                     val manga = when (result) {
                                         is PagingSource.LoadResult.Page -> result.data.distinctBy { it.url }
-                                        else -> emptyList()
+                                        is PagingSource.LoadResult.Error -> throw result.throwable
+                                        is PagingSource.LoadResult.Invalid -> emptyList()
                                     }
                                     Section(
                                         sourceId = source.id,
