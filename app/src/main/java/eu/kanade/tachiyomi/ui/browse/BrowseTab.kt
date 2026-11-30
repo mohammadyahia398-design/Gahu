@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
 import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
+import eu.kanade.tachiyomi.ui.browse.discover.discoverTab
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.GlobalSearchRoute
@@ -29,6 +30,7 @@ fun BrowseTab() {
     val extensionsSearchQuery by extensionsViewModel.searchQuery.collectAsStateWithLifecycle()
 
     val tabs = listOf(
+        discoverTab(),
         sourcesTab(),
         extensionsTab(extensionsViewModel),
         migrateSourceTab(),
