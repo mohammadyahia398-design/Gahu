@@ -51,7 +51,7 @@ fun BrowseTab() {
     }
 
     ResultEffect<BrowseShowExtensionsEvent> {
-        state.scrollToPage(1)
+        state.scrollToPage(2)
     }
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
