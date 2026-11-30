@@ -59,10 +59,6 @@ fun discoverTab(): TabContent {
     val viewModel = metroViewModel<DiscoverViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.LaunchedEffect(viewModel) {
-        viewModel.refresh()
-    }
-
     return TabContent(
         titleRes = MR.strings.label_discover,
         actions = listOf(
@@ -73,6 +69,9 @@ fun discoverTab(): TabContent {
             ),
         ),
         content = { contentPadding, _ ->
+            androidx.compose.runtime.LaunchedEffect(viewModel) {
+                viewModel.refresh()
+            }
             DiscoverContent(
                 state = state,
                 getManga = viewModel::getManga,
