@@ -79,3 +79,5 @@ jobs:
           fi
           git commit -m "Import Mihon application source and build modules"
           git push origin HEAD:main
+
+# Trigger the import after the workflow is registered on the default branch.
