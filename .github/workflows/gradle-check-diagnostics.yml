@@ -3,7 +3,11 @@ name: Gradle Check Diagnostics
 on:
   push:
     branches:
+      - main
       - feature/gahu-discover-hub
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
