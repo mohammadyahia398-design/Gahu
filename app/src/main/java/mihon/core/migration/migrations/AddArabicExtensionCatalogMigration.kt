@@ -11,9 +11,8 @@ import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.repository.ExtensionStoreRepository
 
 /**
- * Adds the expanded Mihon-compatible catalog containing Arabic manga/manhwa sources,
- * including adult-tagged Arabic extensions, through the existing signature-verified
- * extension installation flow.
+ * Adds the current Keiyoushi catalog, whose published index includes Arabic manga/manhwa
+ * sources and adult-tagged Arabic extensions, through signature-verified installation.
  */
 @Inject
 @ContributesIntoSet(AppScope::class)
@@ -25,19 +24,27 @@ class AddArabicExtensionCatalogMigration(
     override val version: Float = Migration.ALWAYS
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
+        // Keep a fresh install focused on Arabic; preserve an existing language choice.
+        if (!sourcePreferences.enabledLanguages.isSet()) {
+            sourcePreferences.enabledLanguages.set(setOf("ar"))
+        }
+
         // Adult-tagged sources stay hidden on fresh installs; never overwrite an explicit choice.
         if (!sourcePreferences.enabledContentWarnings.isSet()) {
             sourcePreferences.enabledContentWarnings.set(setOf(ContentWarning.SAFE))
         }
 
+        repository.remove(
+            "https://raw.githubusercontent.com/skpassegna/Mihon-extensions/repo/repo.json",
+        )
         repository.upsert(
             ExtensionStore(
-                indexUrl = "https://raw.githubusercontent.com/skpassegna/Mihon-extensions/repo/repo.json",
-                name = "Arabic Sources (Keiyoushi Fork)",
-                badgeLabel = "Arabic + Adult",
+                indexUrl = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb",
+                name = "Keiyoushi (Arabic + 18+)",
+                badgeLabel = "Arabic + 18+",
                 signingKey = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
                 contact = ExtensionStore.Contact(
-                    website = "https://github.com/skpassegna/Mihon-extensions",
+                    website = "https://github.com/keiyoushi/extensions",
                     discord = null,
                 ),
                 isLegacy = false,
