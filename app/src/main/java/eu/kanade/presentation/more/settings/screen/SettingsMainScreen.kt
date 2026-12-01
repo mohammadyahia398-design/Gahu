@@ -152,7 +152,9 @@ data object SettingsMainScreen : NavKey {
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isSystemInDarkTheme()) 0.32f else 0.58f),
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = if (isSystemInDarkTheme()) 0.32f else 0.58f,
+                                    ),
                                 )
                         }
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
