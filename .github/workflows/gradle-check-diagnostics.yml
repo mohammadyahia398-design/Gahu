@@ -47,8 +47,8 @@ jobs:
             {
               echo "## Gradle Check: PASSED"
               echo ""
-              echo "- Command: `./gradlew check --stacktrace --no-daemon`"
-              echo "- Commit: `$GITHUB_SHA`"
+              echo '- Command: `./gradlew check --stacktrace --no-daemon`'
+              echo "- Commit: $GITHUB_SHA"
               echo "- Result: all tasks completed successfully."
             } >> "$GITHUB_STEP_SUMMARY"
           else
@@ -57,7 +57,7 @@ jobs:
               echo ""
               echo "- Command: `./gradlew check --stacktrace --no-daemon`"
               echo "- Commit: `$GITHUB_SHA`"
-              echo "- Exit code: `$result`"
+              echo "- Exit code: $result"
               echo ""
               echo "### Error summary"
               echo ' ```text'
@@ -73,7 +73,7 @@ jobs:
             {
               echo ' ```'
               echo ""
-              echo "The complete log is attached as the `gradle-check-log` workflow artifact."
+              echo "The complete log is attached as the gradle-check-log workflow artifact."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
