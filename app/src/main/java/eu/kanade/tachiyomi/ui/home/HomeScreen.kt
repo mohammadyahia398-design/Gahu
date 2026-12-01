@@ -40,6 +40,7 @@ import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
+import eu.kanade.presentation.theme.GahuDesignTokens
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
@@ -243,8 +244,8 @@ private fun NavigationSuiteItem(
     val selected = tabNavigator.current == tab
     val options = tab.options(selected)
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.12f else 1f,
-        animationSpec = spring(stiffness = 520f),
+        targetValue = if (selected) GahuDesignTokens.selectedNavigationIconScale else 1f,
+        animationSpec = spring(stiffness = GahuDesignTokens.navigationSpringStiffness),
         label = "navigation-selection-scale",
     )
 
