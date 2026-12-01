@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -303,7 +304,7 @@ private fun GridItemSelectable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
+            .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.primary)
             .padding(4.dp),
     ) {
         val contentColor = if (isSelected) {
@@ -323,7 +324,17 @@ private fun GridItemSelectable(
 private fun Modifier.selectedOutline(
     isSelected: Boolean,
     color: Color,
-) = drawBehind { if (isSelected) drawRect(color = color) }
+) = drawBehind {
+    if (isSelected) {
+        val radius = CornerRadius(12.dp.toPx())
+        drawRoundRect(color = color.copy(alpha = 0.10f), cornerRadius = radius)
+        drawRoundRect(
+            color = color,
+            cornerRadius = radius,
+            style = Stroke(width = 2.dp.toPx()),
+        )
+    }
+}
 
 /**
  * Layout of list item.
