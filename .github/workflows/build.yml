@@ -44,6 +44,9 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      - name: Run full Gradle verification
+        run: ./gradlew check --stacktrace --no-daemon
+
       - name: Check code format
         run: ./gradlew spotlessCheck
 
