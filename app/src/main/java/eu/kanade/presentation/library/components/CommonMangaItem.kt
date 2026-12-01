@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.theme.GahuDesignTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -310,8 +311,8 @@ private fun GridItemSelectable(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
-        animationSpec = spring(stiffness = 700f),
+        targetValue = if (isPressed) GahuDesignTokens.pressedCardScale else 1f,
+        animationSpec = spring(stiffness = GahuDesignTokens.pressSpringStiffness),
         label = "manga-card-press",
     )
     Box(
@@ -320,7 +321,7 @@ private fun GridItemSelectable(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(GahuDesignTokens.cardCornerRadius))
             .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -328,7 +329,7 @@ private fun GridItemSelectable(
                 onLongClick = onLongClick,
             )
             .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.primary)
-            .padding(5.dp),
+            .padding(GahuDesignTokens.cardContentInset),
     ) {
         val contentColor = if (isSelected) {
             MaterialTheme.colorScheme.onSecondary
