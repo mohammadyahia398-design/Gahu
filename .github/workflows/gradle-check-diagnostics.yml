@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/gahu-discover-hub
+      - feature/gahu-crimson-pulse
   pull_request:
     branches:
       - main
