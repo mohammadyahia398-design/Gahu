@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -22,6 +24,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -239,6 +242,11 @@ private fun NavigationSuiteItem(
     val resultEventBus = LocalResultEventBus.current
     val selected = tabNavigator.current == tab
     val options = tab.options(selected)
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.12f else 1f,
+        animationSpec = spring(stiffness = 520f),
+        label = "navigation-selection-scale",
+    )
 
     NavigationSuiteItem(
         navigationSuiteType = navigationSuiteType,
@@ -257,6 +265,10 @@ private fun NavigationSuiteItem(
             Icon(
                 painter = options.icon,
                 contentDescription = options.title,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
             )
         },
         label = {
