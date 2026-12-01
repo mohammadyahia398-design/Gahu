@@ -1,6 +1,7 @@
 package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -65,11 +66,11 @@ object CommonMangaItemDefaults {
     const val BrowseFavoriteCoverAlpha = 0.34f
 }
 
-private val ContinueReadingButtonSizeSmall = 28.dp
-private val ContinueReadingButtonSizeLarge = 32.dp
+private val ContinueReadingButtonSizeSmall = 40.dp
+private val ContinueReadingButtonSizeLarge = 44.dp
 
-private val ContinueReadingButtonIconSizeSmall = 16.dp
-private val ContinueReadingButtonIconSizeLarge = 20.dp
+private val ContinueReadingButtonIconSizeSmall = 20.dp
+private val ContinueReadingButtonIconSizeLarge = 22.dp
 
 private val ContinueReadingButtonGridPadding = 6.dp
 private val ContinueReadingButtonListSpacing = 8.dp
@@ -322,7 +323,12 @@ private fun GridItemSelectable(
                 scaleY = pressScale
             }
             .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(GahuDesignTokens.cardCornerRadius))
-            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                shape = RoundedCornerShape(GahuDesignTokens.cardCornerRadius),
+            )
+            .clip(RoundedCornerShape(GahuDesignTokens.cardCornerRadius))
             .combinedClickable(
                 interactionSource = interactionSource,
                 onClick = onClick,
