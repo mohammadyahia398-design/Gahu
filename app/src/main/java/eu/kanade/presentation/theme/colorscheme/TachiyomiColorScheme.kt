@@ -8,12 +8,12 @@ import androidx.compose.ui.graphics.Color
 internal object TachiyomiColorScheme : BaseColorScheme() {
 
     override val darkScheme = darkColorScheme(
-        primary = Color(0xFFFF5C82),
+        primary = Color(0xFFE01A4F),
         onPrimary = Color(0xFF1A1A1A),
         primaryContainer = Color(0xFF64152F),
         onPrimaryContainer = Color(0xFFFFD9E1),
         inversePrimary = Color(0xFFB20D3D),
-        secondary = Color(0xFF8AB8FF),
+        secondary = Color(0xFF4C8DF1),
         onSecondary = Color(0xFF102B50),
         secondaryContainer = Color(0xFF243F66),
         onSecondaryContainer = Color(0xFFD7E6FF),
@@ -27,7 +27,7 @@ internal object TachiyomiColorScheme : BaseColorScheme() {
         onSurface = Color(0xFFF2F2F2),
         surfaceVariant = Color(0xFF292326),
         onSurfaceVariant = Color(0xFFD0C2C6),
-        surfaceTint = Color(0xFFFF5C82),
+        surfaceTint = Color(0xFFE01A4F),
         inverseSurface = Color(0xFFF2F2F2),
         inverseOnSurface = Color(0xFF1A1A1A),
         error = Color(0xFFFFB4AB),
@@ -48,7 +48,7 @@ internal object TachiyomiColorScheme : BaseColorScheme() {
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFFFD9E1),
         onPrimaryContainer = Color(0xFF3F0014),
-        inversePrimary = Color(0xFFFF5C82),
+        inversePrimary = Color(0xFFE01A4F),
         secondary = Color(0xFF2867C7),
         onSecondary = Color(0xFFFFFFFF),
         secondaryContainer = Color(0xFFD7E6FF),
