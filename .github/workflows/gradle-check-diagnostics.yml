@@ -1,0 +1,90 @@
+name: Gradle Check Diagnostics
+
+on:
+  push:
+    branches:
+      - feature/gahu-discover-hub
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gradle-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gradle-check:
+    name: Run Gradle Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Run Gradle check and collect diagnostics
+        id: gradle_check
+        shell: bash
+        run: |
+          set +e
+          ./gradlew check --stacktrace --no-daemon 2>&1 | tee gradle-check.log
+          result=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$result" -eq 0 ]; then
+            {
+              echo "## Gradle Check: PASSED"
+              echo ""
+              echo "- Command: `./gradlew check --stacktrace --no-daemon`"
+              echo "- Commit: `$GITHUB_SHA`"
+              echo "- Result: all tasks completed successfully."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Gradle Check: FAILED"
+              echo ""
+              echo "- Command: `./gradlew check --stacktrace --no-daemon`"
+              echo "- Commit: `$GITHUB_SHA`"
+              echo "- Exit code: `$result`"
+              echo ""
+              echo "### Error summary"
+              echo ' ```text'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            matches=$(grep -E -i '(^\* What went wrong:|^FAILURE:|Execution failed for task|Could not resolve|Could not find|Unresolved reference|e: file:|error:|exception|timed out|No space left|Permission denied|A problem occurred)' gradle-check.log | tail -n 50 || true)
+            if [ -n "$matches" ]; then
+              printf '%s\n' "$matches" >> "$GITHUB_STEP_SUMMARY"
+            else
+              tail -n 60 gradle-check.log >> "$GITHUB_STEP_SUMMARY"
+            fi
+
+            {
+              echo ' ```'
+              echo ""
+              echo "The complete log is attached as the `gradle-check-log` workflow artifact."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit "$result"
+
+      - name: Upload full Gradle log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-check-log
+          path: gradle-check.log
+          if-no-files-found: ignore
+          retention-days: 14
