@@ -55,8 +55,8 @@ jobs:
             {
               echo "## Gradle Check: FAILED"
               echo ""
-              echo "- Command: `./gradlew check --stacktrace --no-daemon`"
-              echo "- Commit: `$GITHUB_SHA`"
+              echo '- Command: `./gradlew check --stacktrace --no-daemon`'
+              echo "- Commit: $GITHUB_SHA"
               echo "- Exit code: $result"
               echo ""
               echo "### Error summary"
