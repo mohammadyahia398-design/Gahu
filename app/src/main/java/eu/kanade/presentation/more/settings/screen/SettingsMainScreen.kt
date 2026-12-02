@@ -2,6 +2,8 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -122,6 +124,7 @@ data object SettingsMainScreen : NavKey {
                 LazyColumn(
                     state = state,
                     contentPadding = contentPadding,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(
                         items = items,
@@ -144,6 +147,15 @@ data object SettingsMainScreen : NavKey {
                             if (selected) {
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             }
+                        } else {
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = if (isSystemInDarkTheme()) 0.32f else 0.58f,
+                                    ),
+                                )
                         }
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
                             TextPreferenceWidget(
