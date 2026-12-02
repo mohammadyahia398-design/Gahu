@@ -169,7 +169,7 @@ fun HomeScreen() {
         ),
         navigationItemVerticalArrangement = Arrangement.Center,
         navigationItems = {
-            TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
+            TABS.fastForEach { GahuNavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
         },
     ) {
         val tabStateHolder = rememberSaveableStateHolder()
@@ -235,7 +235,7 @@ fun HomeScreen() {
 }
 
 @Composable
-private fun NavigationSuiteItem(
+private fun GahuNavigationSuiteItem(
     tab: TopLevelRoute,
     tabNavigator: Navigator,
     navigationSuiteType: NavigationSuiteType,
@@ -281,7 +281,6 @@ private fun NavigationSuiteItem(
             )
         },
         badge = tabBadge(tab),
-        alwaysShowLabel = true,
 
     )
 }
