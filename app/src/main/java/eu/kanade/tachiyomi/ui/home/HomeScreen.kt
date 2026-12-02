@@ -281,7 +281,6 @@ private fun GahuNavigationSuiteItem(
             )
         },
         badge = tabBadge(tab),
-
     )
 }
 
