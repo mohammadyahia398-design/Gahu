@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -116,7 +117,12 @@ private fun HistoryScreenContent(
     }
 
     FastScrollLazyColumn(
-        contentPadding = contentPadding,
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            end = 20.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        ),
     ) {
         items(
             items = history,
@@ -131,14 +137,18 @@ private fun HistoryScreenContent(
             when (item) {
                 is HistoryUiModel.Header -> {
                     ListGroupHeader(
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(top = 12.dp, bottom = 4.dp),
                         text = relativeDateText(item.date),
                     )
                 }
                 is HistoryUiModel.Item -> {
                     val value = item.item
                     HistoryItem(
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(vertical = 4.dp),
                         history = value,
                         timeFormatter = timeFormatter,
                         onClickCover = { onClickCover(value) },

@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import mihon.domain.extension.model.ContentWarning
 
 @Inject
 class GetExtensionsByType(
@@ -34,6 +35,7 @@ class GetExtensionsByType(
             val available = _available
                 .filter { extension ->
                     installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
+                        extension.contentWarning != ContentWarning.NSFW &&
                         extension.contentWarning in enabledContentWarnings
                 }
                 .flatMap { ext ->

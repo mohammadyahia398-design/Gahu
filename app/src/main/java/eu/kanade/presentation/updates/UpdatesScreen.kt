@@ -2,6 +2,7 @@ package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.AppBar
@@ -132,7 +134,12 @@ fun UpdateScreen(
                         }
                     } else {
                         FastScrollLazyColumn(
-                            contentPadding = contentPadding,
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                top = contentPadding.calculateTopPadding() + 8.dp,
+                                end = 20.dp,
+                                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                            ),
                         ) {
                             updatesLastUpdatedItem(lastUpdated)
 
