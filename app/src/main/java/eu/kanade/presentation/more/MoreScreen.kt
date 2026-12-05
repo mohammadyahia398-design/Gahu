@@ -112,7 +112,13 @@ fun MoreScreen(
                                     if (pending == 0) {
                                         stringResource(MR.strings.paused)
                                     } else {
-                                        "${stringResource(MR.strings.paused)} • ${pluralStringResource(MR.plurals.download_queue_summary, count = pending, pending)}"
+                                        "${stringResource(
+                                            MR.strings.paused,
+                                        )} • ${pluralStringResource(
+                                            MR.plurals.download_queue_summary,
+                                            count = pending,
+                                            pending,
+                                        )}"
                                     }
                                 }
                                 is DownloadQueueState.Downloading -> {
