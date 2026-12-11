@@ -1,13 +1,13 @@
 # Gahu
 
-Gahu currently contains the Mihon Android application codebase as its upstream foundation.
+Gahu is an independently maintained Android manga reader project.
 
-## Upstream and attribution
+## Upstream attribution
 
-This project is based on [Mihon](https://github.com/mihonapp/mihon).
-The upstream project is licensed under the Apache License 2.0; its license and applicable notices are retained in this repository.
-Original copyrights and notices remain with their respective holders. Changes made in this repository are maintained separately.
+Gahu's codebase includes work derived from [Mihon](https://github.com/mihonapp/mihon).
+The upstream project is licensed under the Apache License 2.0. Its required license terms, copyright notices, and applicable attribution are retained in this repository.
+This attribution is provided for license compliance; Gahu is maintained as a separate project.
 
 ## Build
 
-Open this repository in Android Studio and build the app Android application module using the included Gradle wrapper.
+Use the included Gradle wrapper to build the Android application module.
