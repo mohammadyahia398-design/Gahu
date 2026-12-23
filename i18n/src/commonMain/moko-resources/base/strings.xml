@@ -1094,4 +1094,14 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+
+    <string name="chapter_export_zip">Export selected chapters as ZIP</string>
+    <string name="chapter_export_pdf">Export selected chapters as PDF</string>
+    <string name="chapter_export_in_progress">Exporting selected chapters</string>
+    <string name="chapter_export_started">Chapter export started. You can continue using the app.</string>
+    <string name="chapter_export_too_many">Select no more than 900 chapters per export.</string>
+
+
+    <string name="chapter_export_complete">Chapter export completed</string>
+    <string name="chapter_export_failed">Chapter export failed. Check storage access and chapter downloads.</string>
 </resources>

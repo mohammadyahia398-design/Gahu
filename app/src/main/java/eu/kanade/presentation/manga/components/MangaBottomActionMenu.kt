@@ -77,6 +77,8 @@ fun MangaBottomActionMenu(
     onMarkPreviousAsReadClicked: (() -> Unit)? = null,
     onDownloadClicked: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
+    onExportZipClicked: (() -> Unit)? = null,
+    onExportPdfClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -172,6 +174,41 @@ fun MangaBottomActionMenu(
                         onLongClick = { onLongClickItem(6) },
                         onClick = onDeleteClicked,
                     )
+                }
+                if (onExportZipClicked != null || onExportPdfClicked != null) {
+                    var exportExpanded by remember { mutableStateOf(false) }
+                    Button(
+                        title = stringResource(MR.strings.label_more),
+                        icon = MaterialSymbols.Rounded.MoreVert,
+                        toConfirm = false,
+                        onLongClick = {},
+                        onClick = { exportExpanded = true },
+                    ) {
+                        DropdownMenu(
+                            expanded = exportExpanded,
+                            onDismissRequest = { exportExpanded = false },
+                            offset = BottomBarMenuDpOffset,
+                        ) {
+                            onExportZipClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_zip)) },
+                                    onClick = {
+                                        exportExpanded = false
+                                        onExport()
+                                    },
+                                )
+                            }
+                            onExportPdfClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_pdf)) },
+                                    onClick = {
+                                        exportExpanded = false
+                                        onExport()
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

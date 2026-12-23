@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -32,6 +33,8 @@ import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.tachiyomi.data.export.ChapterExportFormat
+import eu.kanade.tachiyomi.data.export.ChapterExportWorker
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -42,6 +45,7 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +67,7 @@ import mihon.presentation.core.util.isTabletUi
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
@@ -90,6 +95,53 @@ fun MangaScreen(
 
     val successState = state as MangaViewModel.State.Success
     val isHttpSource = remember { successState.source is HttpSource }
+
+    var pendingExport by remember { mutableStateOf<Pair<ChapterExportFormat, LongArray>?>(null) }
+
+    val onExportResult: (android.net.Uri?, ChapterExportFormat) -> Unit = { uri, format ->
+        val pending = pendingExport
+        if (uri != null && pending?.first == format) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                val started = ChapterExportWorker.startNow(
+                    context = context,
+                    mangaId = successState.manga.id,
+                    chapterIds = pending.second,
+                    destination = uri,
+                    format = format,
+                )
+                context.toast(
+                    if (started) {
+                        MR.strings.chapter_export_started
+                    } else {
+                        MR.strings.chapter_export_too_many
+                    },
+                )
+                if (started) viewModel.toggleAllSelection(false)
+            } catch (e: SecurityException) {
+                context.toast(MR.strings.file_picker_error)
+            }
+        }
+        pendingExport = null
+    }
+
+    val zipExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ChapterExportFormat.ZIP.mimeType),
+    ) { uri -> onExportResult(uri, ChapterExportFormat.ZIP) }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ChapterExportFormat.PDF.mimeType),
+    ) { uri -> onExportResult(uri, ChapterExportFormat.PDF) }
+
+    val selectedChapterIds = remember(successState.selectedChapters) {
+        successState.selectedChapters.map { it.chapter.id }.toLongArray()
+    }
+    val exportFileBaseName = remember(successState.manga.title) {
+        successState.manga.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80).ifBlank { "Manga" }
+    }
 
     LaunchedEffect(successState.manga, viewModel.source) {
         if (isHttpSource) {
@@ -169,6 +221,14 @@ fun MangaScreen(
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
         onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
+        onExportZipClicked = {
+            pendingExport = ChapterExportFormat.ZIP to selectedChapterIds
+            zipExportLauncher.launch("$exportFileBaseName.zip")
+        }.takeIf { isHttpSource },
+        onExportPdfClicked = {
+            pendingExport = ChapterExportFormat.PDF to selectedChapterIds
+            pdfExportLauncher.launch("$exportFileBaseName.pdf")
+        }.takeIf { isHttpSource },
         onChapterSwipe = viewModel::chapterSwipe,
         onChapterSelected = viewModel::toggleSelection,
         onAllChapterSelected = viewModel::toggleAllSelection,
