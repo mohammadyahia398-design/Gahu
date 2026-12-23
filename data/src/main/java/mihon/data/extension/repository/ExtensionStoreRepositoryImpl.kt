@@ -88,6 +88,16 @@ class ExtensionStoreRepositoryImpl(
                     if (!database.extension_storeQueries.contains(indexUrl).awaitAsOne()) {
                         return@forEach
                     }
+                    val currentStore = database.extension_storeQueries
+                        .getAll(::extensionStoreMapper)
+                        .awaitAsList()
+                        .firstOrNull { it.indexUrl == indexUrl }
+                    if (currentStore != null && currentStore.signingKey != store.signingKey) {
+                        logcat(LogPriority.ERROR) {
+                            "Rejected signing-key change for extension store '$indexUrl'. Remove and re-add the store to trust a new key."
+                        }
+                        return@forEach
+                    }
                     upsert(store)
                     if (indexUrl != store.indexUrl) {
                         database.extension_storeQueries.delete(indexUrl)
