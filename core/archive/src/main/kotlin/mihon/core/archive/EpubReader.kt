@@ -1,9 +1,9 @@
 package mihon.core.archive
 
+import android.net.Uri
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
-import android.net.Uri
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
