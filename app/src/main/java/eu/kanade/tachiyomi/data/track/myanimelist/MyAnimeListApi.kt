@@ -93,6 +93,7 @@ class MyAnimeListApi(
         return withContext(Dispatchers.IO) {
             val url = "$BASE_API_URL/manga".toUri().buildUpon()
                 .appendPath(id.toString())
+                .appendQueryParameter("nsfw", "false")
                 .appendQueryParameter("fields", SEARCH_FIELDS)
                 .build()
             with(json) {
