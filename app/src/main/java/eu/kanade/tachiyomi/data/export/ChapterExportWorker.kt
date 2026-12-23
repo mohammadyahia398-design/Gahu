@@ -10,7 +10,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.zacsweers.metro.Inject
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
@@ -23,6 +22,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.i18n.MR
 
 class ChapterExportWorker(
     private val context: Context,
@@ -39,7 +39,7 @@ class ChapterExportWorker(
         graph.inject(this)
         val mangaId = inputData.getLong(MANGA_ID_KEY, -1L)
         val chapterIds = inputData.getLongArray(CHAPTER_IDS_KEY)?.toList().orEmpty()
-        val destination = inputData.getString(DESTINATION_KEY)?.let(android.net.Uri::parse)
+        val destination = inputData.getString(DESTINATION_KEY)?.let { android.net.Uri.parse(it) }
         val format = inputData.getString(FORMAT_KEY)?.let { value ->
             ChapterExportFormat.entries.firstOrNull { it.name == value }
         }
