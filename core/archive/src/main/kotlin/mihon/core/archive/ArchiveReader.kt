@@ -3,9 +3,9 @@ package mihon.core.archive
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
-import me.zhanghai.android.libarchive.ArchiveException
 import java.io.Closeable
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
@@ -19,10 +19,16 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private fun newStream(): ArchiveInputStream = synchronized(lock) {
         check(!closeRequested) { "Archive reader is already closed" }
         activeStreams++
+        val released = AtomicBoolean(false)
         try {
-            ArchiveInputStream(address, size, ::releaseStream)
+            ArchiveInputStream(address, size) {
+                if (released.compareAndSet(false, true)) releaseStream()
+            }
         } catch (error: Throwable) {
-            activeStreams--
+            if (released.compareAndSet(false, true)) {
+                activeStreams--
+                unmapIfUnused()
+            }
             throw error
         }
     }
@@ -54,9 +60,9 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
                     return archive
                 }
             }
-        } catch (e: ArchiveException) {
+        } catch (error: Throwable) {
             archive.close()
-            throw e
+            throw error
         }
         archive.close()
         return null
