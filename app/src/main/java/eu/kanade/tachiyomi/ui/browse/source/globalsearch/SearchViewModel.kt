@@ -100,7 +100,7 @@ abstract class SearchViewModel(
             .sortedWith(
                 compareBy(
                     { "${it.id}" !in pinnedSources },
-                    { "${it.name.lowercase()} (${it.lang})" },
+                    { "${it.name.lowercase()} (${it.legacyLang})" },
                     { it.id },
                 ),
             )
