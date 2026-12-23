@@ -26,7 +26,7 @@ internal class ArchiveInputStream(
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
             Archive.readOpenMemoryUnsafe(archive, buffer, size)
-        } catch (e: ArchiveException) {
+        } catch (e: Throwable) {
             close()
             throw e
         }
