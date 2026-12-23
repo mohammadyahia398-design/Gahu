@@ -560,8 +560,6 @@ fun MangaScreenLargeImpl(
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 onExportZipClicked = onExportZipClicked,
                 onExportPdfClicked = onExportPdfClicked,
-            onExportZipClicked = onExportZipClicked,
-            onExportPdfClicked = onExportPdfClicked,
                 fillFraction = 0.5f,
                 modifier = Modifier
                     .fillMaxWidth()
