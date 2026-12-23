@@ -192,13 +192,19 @@ fun MangaBottomActionMenu(
                             onExportZipClicked?.let { onExport ->
                                 DropdownMenuItem(
                                     text = { Text(stringResource(MR.strings.chapter_export_zip)) },
-                                    onClick = onExport,
+                                    onClick = {
+                                        exportExpanded = false
+                                        onExport()
+                                    },
                                 )
                             }
                             onExportPdfClicked?.let { onExport ->
                                 DropdownMenuItem(
                                     text = { Text(stringResource(MR.strings.chapter_export_pdf)) },
-                                    onClick = onExport,
+                                    onClick = {
+                                        exportExpanded = false
+                                        onExport()
+                                    },
                                 )
                             }
                         }
