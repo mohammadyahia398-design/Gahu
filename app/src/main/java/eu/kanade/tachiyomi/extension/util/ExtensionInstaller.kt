@@ -28,10 +28,12 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import logcat.LogPriority
+import kotlinx.coroutines.flow.flowOf
 import mihon.core.metro.AppCoroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
+import mihon.domain.extension.model.ContentWarning
 
 /**
  * The installer which installs, updates and uninstalls the extensions.
@@ -63,6 +65,9 @@ class ExtensionInstaller(
         extension: Extension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
     ): Flow<InstallStep> {
+        if (extension.contentWarning != ContentWarning.SAFE) {
+            return flowOf(InstallStep.Error)
+        }
         val downloadId = extension.pkgName.hashCode().toLong()
         cancelInstall(extension.pkgName)
 
