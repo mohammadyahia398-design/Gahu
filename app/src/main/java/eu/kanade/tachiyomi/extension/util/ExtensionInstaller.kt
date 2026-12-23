@@ -71,6 +71,7 @@ class ExtensionInstaller(
 
         val job = scope.launch {
             val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
+            var handedOffToInstaller = false
             try {
                 step.value = InstallStep.Downloading
                 val request = Request.Builder().url(extension.apkUrl).build()
@@ -102,10 +103,13 @@ class ExtensionInstaller(
                 ensureActive()
                 step.value = InstallStep.Installing
                 installApk(downloadId, tmpFile, packageInfo, isUpdateForPrivatelyInstalled)
+                handedOffToInstaller = true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.INFO, e)
                 step.value = InstallStep.Error
+            } finally {
+                if (!handedOffToInstaller) tmpFile.delete()
             }
         }
 
