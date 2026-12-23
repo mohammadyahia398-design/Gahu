@@ -38,10 +38,13 @@ class ChapterExportWorker(
 
     @Inject private lateinit var exportManager: ChapterExportManager
 
+    init {
+        graph.inject(this)
+    }
+
     private val notificationId: Int get() = id.hashCode()
 
     override suspend fun doWork(): Result {
-        graph.inject(this)
         val mangaId = inputData.getLong(MANGA_ID_KEY, -1L)
         val chapterIds = inputData.getLongArray(CHAPTER_IDS_KEY)?.toList().orEmpty()
         val destination = inputData.getString(DESTINATION_KEY)?.let { android.net.Uri.parse(it) }
