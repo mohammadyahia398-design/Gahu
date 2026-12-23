@@ -63,7 +63,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         var networkIssue = networkIssue()
         if (networkIssue != null) {
             downloader.stop(networkIssue)
-            return Result.failure()
+            return Result.retry()
         }
 
         if (!downloader.start()) return Result.failure()
@@ -82,7 +82,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
             }
         }
 
-        return Result.success()
+        return if (networkIssue != null) Result.retry() else Result.success()
     }
 
     private fun networkIssue(): String? {
