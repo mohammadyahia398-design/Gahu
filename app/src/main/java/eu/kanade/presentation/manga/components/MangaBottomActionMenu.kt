@@ -175,6 +175,35 @@ fun MangaBottomActionMenu(
                         onClick = onDeleteClicked,
                     )
                 }
+                if (onExportZipClicked != null || onExportPdfClicked != null) {
+                    var exportExpanded by remember { mutableStateOf(false) }
+                    Button(
+                        title = stringResource(MR.strings.label_more),
+                        icon = MaterialSymbols.Rounded.MoreVert,
+                        toConfirm = false,
+                        onLongClick = {},
+                        onClick = { exportExpanded = true },
+                    ) {
+                        DropdownMenu(
+                            expanded = exportExpanded,
+                            onDismissRequest = { exportExpanded = false },
+                            offset = BottomBarMenuDpOffset,
+                        ) {
+                            onExportZipClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_zip)) },
+                                    onClick = onExport,
+                                )
+                            }
+                            onExportPdfClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_pdf)) },
+                                    onClick = onExport,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -264,7 +293,7 @@ fun LibraryBottomActionMenu(
                     if (isActive) confirm[toConfirmIndex] = false
                 }
             }
-            val itemOverflow = onDownloadClicked != null || onExportZipClicked != null || onExportPdfClicked != null
+            val itemOverflow = onDownloadClicked != null
             Row(
                 modifier = Modifier
                     .windowInsetsPadding(
@@ -348,18 +377,6 @@ fun LibraryBottomActionMenu(
                                 text = { Text(stringResource(MR.strings.action_delete)) },
                                 onClick = onDeleteClicked,
                             )
-                            onExportZipClicked?.let { onExport ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(MR.strings.chapter_export_zip)) },
-                                    onClick = onExport,
-                                )
-                            }
-                            onExportPdfClicked?.let { onExport ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(MR.strings.chapter_export_pdf)) },
-                                    onClick = onExport,
-                                )
-                            }
                         }
                     }
                 }
