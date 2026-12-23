@@ -279,7 +279,7 @@ internal object ExtensionLoader {
                 versionName = pkgInfo.versionName.orEmpty(),
                 versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo),
                 isShared = extensionInfo.isShared,
-                contentWarning = ContentWarning.SAFE,
+                contentWarning = ContentWarning.NSFW,
                 signatures = signatures,
                 store = stores.firstOrNull { it.signingKey in signatures },
                 reason = Extension.NotLoaded.Reason.Failed(e.rootMessage, e.stackTraceToString()),
@@ -316,16 +316,19 @@ internal object ExtensionLoader {
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = stores.firstOrNull { it.signingKey in signatures }
         val contentWarning = when {
-            metaData == null -> ContentWarning.SAFE
+            metaData == null -> ContentWarning.NSFW
             metaData.containsKey(METADATA_CONTENT_WARNING) -> {
                 when (metaData.getInt(METADATA_CONTENT_WARNING)) {
+                    0 -> ContentWarning.SAFE
                     1 -> ContentWarning.MIXED
                     2 -> ContentWarning.NSFW
-                    else -> ContentWarning.SAFE
+                    else -> ContentWarning.NSFW
                 }
             }
-            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
-            else -> ContentWarning.SAFE
+            metaData.containsKey(METADATA_NSFW) -> {
+                if (metaData.getInt(METADATA_NSFW) == 0) ContentWarning.SAFE else ContentWarning.NSFW
+            }
+            else -> ContentWarning.NSFW
         }
 
         fun notLoaded(
@@ -375,8 +378,9 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
         }
 
-        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
+        // Gahu's content policy is SAFE-only. Unknown, mixed and adult ratings fail closed.
+        if (contentWarning != ContentWarning.SAFE) {
+            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning is blocked by the SAFE-only policy" }
             return notLoaded(Extension.NotLoaded.Reason.Filtered, libVersion)
         }
 
