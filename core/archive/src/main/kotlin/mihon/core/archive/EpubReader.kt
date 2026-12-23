@@ -1,12 +1,12 @@
 package mihon.core.archive
 
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.parser.Parser
 import android.net.Uri
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.parser.Parser
 
 /**
  * Wrapper over ArchiveReader to load files in epub format.
