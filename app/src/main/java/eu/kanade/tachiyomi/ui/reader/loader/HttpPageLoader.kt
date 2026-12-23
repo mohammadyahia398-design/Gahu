@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -278,7 +279,15 @@ internal class HttpPageLoader(
                     page.downloadStream
                 }
                 try {
-                    chapterCache.putImage(imageUrl, source.getImage(page), live)
+                    val response = try {
+                        source.getImage(page)
+                    } catch (error: HttpException) {
+                        if (error.code !in EXPIRED_IMAGE_URL_CODES) throw error
+                        // CDN image URLs can expire while a reader remains open. Refresh once, then retry.
+                        page.imageUrl = source.getImageUrl(page)
+                        source.getImage(page)
+                    }
+                    chapterCache.putImage(page.imageUrl ?: imageUrl, response, live)
                         .also { live?.finish() }
                 } catch (e: Throwable) {
                     live?.finish(e)
@@ -313,4 +322,5 @@ internal class HttpPageLoader(
     }
 }
 
+private val EXPIRED_IMAGE_URL_CODES = setOf(403, 404, 410)
 private const val LIMITED_PAGES_AHEAD = 4
