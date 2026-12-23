@@ -100,7 +100,6 @@ class DownloadStore(
             .sortedBy { it.second.order }
 
         val downloads = mutableListOf<Download>()
-        val restoredKeys = mutableSetOf<String>()
         if (storedEntries.isNotEmpty()) {
             val cachedManga = mutableMapOf<Long, Manga?>()
             for ((key, obj) in storedEntries) {
@@ -111,16 +110,11 @@ class DownloadStore(
                 val source = sourceManager.get(manga.source) as? HttpSource ?: continue
                 val chapter = getChapter.await(obj.chapterId) ?: continue
                 downloads.add(Download(source, manga, chapter))
-                restoredKeys.add(key)
             }
         }
 
-        // Remove only successfully restored entries. Keep unavailable-source entries for a later retry.
-        if (restoredKeys.isNotEmpty()) {
-            preferences.edit {
-                restoredKeys.forEach { remove(it) }
-            }
-        }
+        // Keep persisted entries until Downloader.addAll writes the restored queue back.
+        // This avoids losing the queue if the process dies between restore() and queue initialization.
         return downloads
     }
 
