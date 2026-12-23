@@ -328,8 +328,6 @@ private fun MangaScreenSmallImpl(
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 onExportZipClicked = onExportZipClicked,
                 onExportPdfClicked = onExportPdfClicked,
-            onExportZipClicked = onExportZipClicked,
-            onExportPdfClicked = onExportPdfClicked,
                 fillFraction = 1f,
             )
         },
@@ -698,6 +696,8 @@ private fun SharedMangaBottomActionMenu(
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+    onExportZipClicked: (() -> Unit)?,
+    onExportPdfClicked: (() -> Unit)?,
     fillFraction: Float,
     modifier: Modifier = Modifier,
 ) {
