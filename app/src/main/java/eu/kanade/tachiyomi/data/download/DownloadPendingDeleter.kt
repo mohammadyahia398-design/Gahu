@@ -86,14 +86,36 @@ class DownloadPendingDeleter(
      */
     @Synchronized
     fun getPendingChapters(): Map<Manga, List<Chapter>> {
-        val entries = decodeAll()
-        preferences.edit {
-            clear()
-        }
-        lastAddedEntry = null
-
-        return entries.associate { (chapters, manga) ->
+        // Do not clear persisted work here: deletion may fail, the source may be unavailable,
+        // or the process may stop before the caller finishes deleting the files.
+        return decodeAll().associate { (chapters, manga) ->
             manga.toModel() to chapters.map { it.toModel() }
+        }
+    }
+
+    /**
+     * Acknowledges only the chapters whose deletion completed successfully.
+     * Newly queued chapters for the same manga remain pending.
+     */
+    @Synchronized
+    fun removePendingChapters(manga: Manga, chapters: List<Chapter>) {
+        if (chapters.isEmpty()) return
+        val key = manga.id.toString()
+        val rawEntry = preferences.getString(key, null) ?: return
+        val entry = runCatching { json.decodeFromString<Entry>(rawEntry) }.getOrNull() ?: return
+        val removedIds = chapters.mapTo(HashSet()) { it.id }
+        val remaining = entry.chapters.filterNot { it.id in removedIds }
+
+        preferences.edit {
+            if (remaining.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, json.encodeToString(entry.copy(chapters = remaining)))
+            }
+        }
+
+        if (lastAddedEntry?.manga?.id == manga.id) {
+            lastAddedEntry = if (remaining.isEmpty()) null else entry.copy(chapters = remaining)
         }
     }
 
