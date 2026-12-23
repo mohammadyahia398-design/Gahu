@@ -9,6 +9,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Semaphore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
@@ -47,7 +50,7 @@ abstract class SearchViewModel(
         state.update(function)
     }
 
-    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    private val searchSlots = Semaphore(5)
     private var searchJob: Job? = null
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -64,10 +67,14 @@ abstract class SearchViewModel(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
             { "${it.id}" !in pinnedSources },
             { "${it.name.lowercase()} (${it.lang})" },
+            { it.id },
         )
     }
 
     init {
+        if (pinnedSources.isEmpty() && state.value.sourceFilter == SourceFilter.PinnedOnly) {
+            state.update { it.copy(sourceFilter = SourceFilter.All) }
+        }
         viewModelScope.launch {
             preferences.globalSearchFilterState.changes().collectLatest { onlyShowHasResults ->
                 state.update { it.copy(onlyShowHasResults = onlyShowHasResults) }
@@ -93,6 +100,7 @@ abstract class SearchViewModel(
                 compareBy(
                     { "${it.id}" !in pinnedSources },
                     { "${it.name.lowercase()} (${it.lang})" },
+                    { it.id },
                 ),
             )
     }
@@ -162,8 +170,12 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                        val page = withContext(Dispatchers.IO) {
+                            searchSlots.withPermit {
+                                withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
+                                    source.getSearchManga(1, query, source.getFilterList())
+                                }
+                            }
                         }
 
                         val titles = page.mangas
@@ -173,6 +185,10 @@ abstract class SearchViewModel(
 
                         if (isActive) {
                             updateItem(source, SearchItemResult.Success(titles))
+                        }
+                    } catch (e: LinkageError) {
+                        if (isActive) {
+                            updateItem(source, SearchItemResult.Error(e))
                         }
                     } catch (e: Exception) {
                         if (isActive) {
@@ -257,3 +273,5 @@ sealed interface SearchItemResult {
         return !onlyShowHasResults || (this is Success && !this.isEmpty)
     }
 }
+
+private const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
