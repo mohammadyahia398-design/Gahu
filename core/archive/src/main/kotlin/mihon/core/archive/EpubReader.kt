@@ -1,5 +1,6 @@
 package mihon.core.archive
 
+import android.net.Uri
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
@@ -76,7 +77,7 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
         val basePath = getParentDirectory(packageHref)
         pages.forEach { page ->
             val entryPath = resolveZipPath(basePath, page)
-            val document = getInputStream(entryPath)!!.use { Jsoup.parse(it, null, "") }
+            val document = getInputStream(entryPath)?.use { Jsoup.parse(it, null, "") } ?: return@forEach
             val imageBasePath = getParentDirectory(entryPath)
 
             document.allElements.forEach {
@@ -117,7 +118,9 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
             fixedBasePath = "${File.separator}$fixedBasePath"
         }
 
-        val fixedRelativePath = relativePath.replace(pathSeparator, File.separator)
+        // EPUB manifests commonly percent-encode spaces and non-ASCII names. Uri.decode
+        // decodes percent escapes without treating a literal '+' as a space.
+        val fixedRelativePath = Uri.decode(relativePath).replace(pathSeparator, File.separator)
         val resolvedPath = File(fixedBasePath, fixedRelativePath).canonicalPath
         return resolvedPath.replace(File.separator, pathSeparator).substring(1)
     }
