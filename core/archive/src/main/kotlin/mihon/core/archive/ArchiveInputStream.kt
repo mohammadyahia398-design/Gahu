@@ -8,7 +8,11 @@ import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
 import mihon.core.archive.ArchiveEntry as MihonArchiveEntry
 
-internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
+internal class ArchiveInputStream(
+    buffer: Long,
+    size: Long,
+    private val onClose: (() -> Unit)? = null,
+) : InputStream() {
     private val lock = Any()
 
     @Volatile
@@ -55,7 +59,11 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
             isClosed = true
         }
 
-        Archive.readFree(archive)
+        try {
+            Archive.readFree(archive)
+        } finally {
+            onClose?.invoke()
+        }
     }
 
     fun getNextEntry(): MihonArchiveEntry? {
