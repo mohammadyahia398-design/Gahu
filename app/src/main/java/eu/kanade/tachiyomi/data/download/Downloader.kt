@@ -119,7 +119,10 @@ class Downloader(
 
     init {
         scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
-            addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            // Retry restoration whenever the source list changes: extension sources may load after startup.
+            sourceManager.sources.collectLatest {
+                addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            }
         }
     }
 
