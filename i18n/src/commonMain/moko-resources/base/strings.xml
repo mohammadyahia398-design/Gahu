@@ -1101,4 +1101,7 @@
     <string name="chapter_export_started">Chapter export started. You can continue using the app.</string>
     <string name="chapter_export_too_many">Select no more than 900 chapters per export.</string>
 
+
+    <string name="chapter_export_complete">Chapter export completed</string>
+    <string name="chapter_export_failed">Chapter export failed. Check storage access and chapter downloads.</string>
 </resources>
