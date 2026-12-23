@@ -222,6 +222,7 @@ class ExtensionManager(
 
     private suspend fun fetchExtensions(): List<Extension.Available> {
         return extensionStoreRepository.fetchExtensions()
+            .filter { it.libVersion in ExtensionLoader.SUPPORTED_LIB_VERSIONS }
     }
 
     private fun setAvailableExtensions(extensions: List<Extension.Available>) {
