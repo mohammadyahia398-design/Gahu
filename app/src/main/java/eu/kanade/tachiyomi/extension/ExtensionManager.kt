@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.extension.interactor.UpdateExtensionStores
+import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import tachiyomi.core.common.util.system.logcat
@@ -222,6 +223,9 @@ class ExtensionManager(
 
     private suspend fun fetchExtensions(): List<Extension.Available> {
         return extensionStoreRepository.fetchExtensions()
+            .filter {
+                it.libVersion in ExtensionLoader.SUPPORTED_LIB_VERSIONS && it.contentWarning == ContentWarning.SAFE
+            }
     }
 
     private fun setAvailableExtensions(extensions: List<Extension.Available>) {

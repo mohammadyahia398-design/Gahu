@@ -22,11 +22,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.extension.model.ContentWarning
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
@@ -63,6 +65,9 @@ class ExtensionInstaller(
         extension: Extension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
     ): Flow<InstallStep> {
+        if (extension.contentWarning != ContentWarning.SAFE) {
+            return flowOf(InstallStep.Error)
+        }
         val downloadId = extension.pkgName.hashCode().toLong()
         cancelInstall(extension.pkgName)
 
@@ -71,6 +76,7 @@ class ExtensionInstaller(
 
         val job = scope.launch {
             val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
+            var handedOffToInstaller = false
             try {
                 step.value = InstallStep.Downloading
                 val request = Request.Builder().url(extension.apkUrl).build()
@@ -90,7 +96,10 @@ class ExtensionInstaller(
 
                 // The store's index names the apk, but nothing ties what's served there to the store's key
                 val packageInfo = ExtensionLoader.getArchivePackageInfo(context, tmpFile)
-                    ?.takeIf { extension.store.signingKey in ExtensionLoader.getSignatures(it).orEmpty() }
+                    ?.takeIf {
+                        it.packageName == extension.pkgName &&
+                            extension.store.signingKey in ExtensionLoader.getSignatures(it).orEmpty()
+                    }
                 if (packageInfo == null) {
                     tmpFile.delete()
                     throw Exception("Extension isn't signed with the key of ${extension.store.name}")
@@ -99,10 +108,13 @@ class ExtensionInstaller(
                 ensureActive()
                 step.value = InstallStep.Installing
                 installApk(downloadId, tmpFile, packageInfo, isUpdateForPrivatelyInstalled)
+                handedOffToInstaller = true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.INFO, e)
                 step.value = InstallStep.Error
+            } finally {
+                if (!handedOffToInstaller) tmpFile.delete()
             }
         }
 

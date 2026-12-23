@@ -27,6 +27,14 @@ interface Source {
         get() = ""
 
     /**
+     * Language of the source as an IETF BCP 47 language tag.
+     *
+     * Newer extensions may provide this instead of [lang].
+     */
+    val language: String
+        get() = ""
+
+    /**
      * Whether the source has support for latest updates.
      */
     val supportsLatest: Boolean

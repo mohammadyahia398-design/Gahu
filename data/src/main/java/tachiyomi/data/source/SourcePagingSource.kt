@@ -73,6 +73,8 @@ abstract class BaseSourcePagingSource(
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: LinkageError) {
+            LoadResult.Error(e)
         } catch (e: Exception) {
             LoadResult.Error(e)
         }

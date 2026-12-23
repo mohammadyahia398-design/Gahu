@@ -92,26 +92,29 @@ class DownloadStore(
      * Returns the list of downloads to restore. It should be called in a background thread.
      */
     suspend fun restore(): List<Download> {
-        val objs = preferences.all
-            .mapNotNull { it.value as? String }
-            .mapNotNull { deserialize(it) }
-            .sortedBy { it.order }
+        val storedEntries = preferences.all
+            .mapNotNull { (key, value) ->
+                (value as? String)?.let { serialized -> key to deserialize(serialized) }
+            }
+            .mapNotNull { (key, obj) -> obj?.let { key to it } }
+            .sortedBy { it.second.order }
 
         val downloads = mutableListOf<Download>()
-        if (objs.isNotEmpty()) {
+        if (storedEntries.isNotEmpty()) {
             val cachedManga = mutableMapOf<Long, Manga?>()
-            for ((mangaId, chapterId) in objs) {
-                val manga = cachedManga.getOrPut(mangaId) {
-                    getManga.await(mangaId)
+            for ((_, obj) in storedEntries) {
+                val manga = cachedManga.getOrPut(obj.mangaId) {
+                    getManga.await(obj.mangaId)
                 } ?: continue
+                // A missing extension/source may become available after repositories finish loading.
                 val source = sourceManager.get(manga.source) as? HttpSource ?: continue
-                val chapter = getChapter.await(chapterId) ?: continue
+                val chapter = getChapter.await(obj.chapterId) ?: continue
                 downloads.add(Download(source, manga, chapter))
             }
         }
 
-        // Clear the store, downloads will be added again immediately.
-        clear()
+        // Keep persisted entries until Downloader.addAll writes the restored queue back.
+        // This avoids losing the queue if the process dies between restore() and queue initialization.
         return downloads
     }
 

@@ -34,7 +34,14 @@ class ExtensionStoreService(
 ) {
     suspend fun fetch(indexUrl: String): Result<ExtensionStore> = withContext(Dispatchers.IO) { fetchStore(indexUrl) }
 
-    private suspend fun fetchStore(indexUrl: String): Result<ExtensionStore> {
+    private suspend fun fetchStore(
+        indexUrl: String,
+        visitedUrls: Set<String> = emptySet(),
+    ): Result<ExtensionStore> {
+        if (indexUrl in visitedUrls || visitedUrls.size >= MAX_INDEX_REDIRECTS) {
+            return Result.failure(IllegalArgumentException("Extension index redirect loop or limit exceeded"))
+        }
+        val nextVisitedUrls = visitedUrls + indexUrl
         var updatedIndexUrl: String = indexUrl
         return try {
             val response = network.client.newCall(GET(updatedIndexUrl)).awaitSuccess()
@@ -60,7 +67,7 @@ class ExtensionStoreService(
                 }
 
                 if (networkStore is NetworkLegacyExtensionRepo && networkStore.indexV2 != null) {
-                    return fetchStore(networkStore.indexV2)
+                    return fetchStore(networkStore.indexV2, nextVisitedUrls)
                 }
 
                 networkStore.toExtensionStore(updatedIndexUrl)
@@ -106,7 +113,7 @@ class ExtensionStoreService(
                 val response = network.client.newCall(GET("$storeBaseUrl/index.min.json")).awaitSuccess()
                 response.body.source().use { source ->
                     json.decodeFromBufferedSource<List<NetworkLegacyExtension>>(source)
-                        .map { it.toAvailableExtension(store, storeBaseUrl) }
+                        .mapNotNull { it.toAvailableExtension(store, storeBaseUrl) }
                 }
             }
             Result.success(extensions)
@@ -129,3 +136,5 @@ class ExtensionStoreService(
         return if (isGzip) gzip().buffer() else this
     }
 }
+
+private const val MAX_INDEX_REDIRECTS = 5

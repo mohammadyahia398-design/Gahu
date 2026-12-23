@@ -23,6 +23,7 @@ import mihon.data.dalvik.DelegateLastClassLoaderCompat
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.source.model.legacyLang
 import java.io.File
 import java.io.IOException
 
@@ -51,7 +52,7 @@ internal object ExtensionLoader {
     private const val METADATA_EXTENSION_LIB = "tachiyomix.extensionLib"
     private const val METADATA_CONTENT_WARNING = "tachiyomix.contentWarning"
 
-    private val SUPPORTED_LIB_VERSIONS = listOf(1.4, 1.6)
+    internal val SUPPORTED_LIB_VERSIONS = listOf(1.4, 1.6)
 
     @Suppress("DEPRECATION")
     private val PACKAGE_FLAGS = PackageManager.GET_CONFIGURATIONS or
@@ -278,7 +279,7 @@ internal object ExtensionLoader {
                 versionName = pkgInfo.versionName.orEmpty(),
                 versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo),
                 isShared = extensionInfo.isShared,
-                contentWarning = ContentWarning.SAFE,
+                contentWarning = ContentWarning.NSFW,
                 signatures = signatures,
                 store = stores.firstOrNull { it.signingKey in signatures },
                 reason = Extension.NotLoaded.Reason.Failed(e.rootMessage, e.stackTraceToString()),
@@ -315,16 +316,19 @@ internal object ExtensionLoader {
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = stores.firstOrNull { it.signingKey in signatures }
         val contentWarning = when {
-            metaData == null -> ContentWarning.SAFE
+            metaData == null -> ContentWarning.NSFW
             metaData.containsKey(METADATA_CONTENT_WARNING) -> {
                 when (metaData.getInt(METADATA_CONTENT_WARNING)) {
+                    0 -> ContentWarning.SAFE
                     1 -> ContentWarning.MIXED
                     2 -> ContentWarning.NSFW
-                    else -> ContentWarning.SAFE
+                    else -> ContentWarning.NSFW
                 }
             }
-            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
-            else -> ContentWarning.SAFE
+            metaData.containsKey(METADATA_NSFW) -> {
+                if (metaData.getInt(METADATA_NSFW) == 0) ContentWarning.SAFE else ContentWarning.NSFW
+            }
+            else -> ContentWarning.NSFW
         }
 
         fun notLoaded(
@@ -374,8 +378,9 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
         }
 
-        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
+        // Gahu's content policy is SAFE-only. Unknown, mixed and adult ratings fail closed.
+        if (contentWarning != ContentWarning.SAFE) {
+            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning is blocked by the SAFE-only policy" }
             return notLoaded(Extension.NotLoaded.Reason.Filtered, libVersion)
         }
 
@@ -427,7 +432,7 @@ internal object ExtensionLoader {
                 }
             }
 
-        val langs = sources.map { it.lang }.toSet()
+        val langs = sources.map { it.legacyLang }.toSet()
         val lang = when (langs.size) {
             0 -> ""
             1 -> langs.first()

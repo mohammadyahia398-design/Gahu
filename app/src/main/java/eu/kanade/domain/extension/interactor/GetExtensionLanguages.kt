@@ -16,11 +16,12 @@ class GetExtensionLanguages(
         return combine(
             preferences.enabledLanguages.changes(),
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguage, availableExtensions ->
-            availableExtensions
-                .flatMap { ext ->
-                    ext.sources.map { it.lang }
-                }
+            extensionManager.loadedExtensionsFlow,
+        ) { enabledLanguage, availableExtensions, loadedExtensions ->
+            (
+                availableExtensions.flatMap { it.sources.map { source -> source.lang } } +
+                    loadedExtensions.flatMap { it.sources.map { source -> source.lang } }
+                )
                 .distinct()
                 .sortedWith(
                     compareBy<String> { it !in enabledLanguage }.then(LocaleHelper.comparator),

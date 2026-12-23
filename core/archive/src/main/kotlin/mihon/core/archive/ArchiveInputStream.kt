@@ -2,13 +2,16 @@ package mihon.core.archive
 
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
-import me.zhanghai.android.libarchive.ArchiveException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlin.concurrent.Volatile
 import mihon.core.archive.ArchiveEntry as MihonArchiveEntry
 
-internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
+internal class ArchiveInputStream(
+    buffer: Long,
+    size: Long,
+    private val onClose: (() -> Unit)? = null,
+) : InputStream() {
     private val lock = Any()
 
     @Volatile
@@ -22,7 +25,7 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
             Archive.readOpenMemoryUnsafe(archive, buffer, size)
-        } catch (e: ArchiveException) {
+        } catch (e: Throwable) {
             close()
             throw e
         }
@@ -36,9 +39,11 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
     }
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
         val buffer = ByteBuffer.wrap(b, off, len)
-        read(buffer)
-        return if (buffer.hasRemaining()) buffer.remaining() else -1
+        Archive.readData(archive, buffer)
+        val read = buffer.position() - off
+        return if (read > 0) read else -1
     }
 
     private fun read(buffer: ByteBuffer) {
@@ -53,7 +58,11 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
             isClosed = true
         }
 
-        Archive.readFree(archive)
+        try {
+            Archive.readFree(archive)
+        } finally {
+            onClose?.invoke()
+        }
     }
 
     fun getNextEntry(): MihonArchiveEntry? {

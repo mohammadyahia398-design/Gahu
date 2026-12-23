@@ -53,7 +53,6 @@ import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import nl.adaptivity.xmlutil.serialization.XML
-import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -66,6 +65,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -119,7 +119,10 @@ class Downloader(
 
     init {
         scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
-            addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            // Retry restoration whenever the source list changes: extension sources may load after startup.
+            sourceManager.sources.collectLatest {
+                addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            }
         }
     }
 
@@ -444,7 +447,16 @@ class Downloader(
             return
         }
 
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run {
+            download.status = Download.State.ERROR
+            notifier.onError(
+                "Failed to create temporary chapter directory",
+                download.chapter.name,
+                download.manga.title,
+                download.manga.id,
+            )
+            return
+        }
 
         try {
             // If the page list already exists, start from the file
@@ -500,16 +512,19 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ.get()) {
+            // Do not mark a chapter as downloaded until its final destination is verified.
+            val savedChapter = if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else {
-                tmpDir.renameTo(chapterDirname)
+                if (!tmpDir.renameTo(chapterDirname)) {
+                    throw IOException("Failed to move downloaded chapter to its final directory")
+                }
+                mangaDir.findFile(chapterDirname)
+                    ?: throw IOException("Downloaded chapter directory is missing after rename")
             }
+
             cache.addChapter(chapterDirname, mangaDir, download.manga)
-
-            DiskUtil.createNoMediaFile(tmpDir, context)
-
+            DiskUtil.createNoMediaFile(if (savedChapter.isDirectory) savedChapter else mangaDir, context)
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -587,8 +602,10 @@ class Downloader(
                         // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
-                    val extension = getImageExtension(it, file)
-                    file.renameTo("$filename.$extension")
+                    val extension = getImageExtension(file)
+                    if (!file.renameTo("$filename.$extension")) {
+                        throw IOException("Failed to finalize downloaded page image")
+                    }
                 }
             } catch (e: HttpException) {
                 if (e.code == 416) {
@@ -628,9 +645,13 @@ class Downloader(
             }
         } ?: return null
         chapterCache.removeImage(imageUrl)
-        val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) } ?: return tmpFile
-        tmpFile.renameTo("$filename.${extension.extension}")
-        return tmpFile
+        val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) }
+            ?: throw IOException("Cached page data is not a supported image")
+        if (!tmpFile.renameTo("$filename.${extension.extension}")) {
+            throw IOException("Failed to finalize cached page image")
+        }
+        return tmpDir.findFile("$filename.${extension.extension}")
+            ?: throw IOException("Finalized cached page image is missing")
     }
 
     /**
@@ -640,9 +661,10 @@ class Downloader(
      * @param response the network response of the image.
      * @param file the file where the image is already downloaded.
      */
-    private fun getImageExtension(response: Response, file: UniFile): String {
-        val mime = response.body.contentType()?.run { if (type == "image") "image/$subtype" else null }
-        return ImageUtil.getExtensionFromMimeType(mime) { file.openInputStream() }
+    private fun getImageExtension(file: UniFile): String {
+        // Do not trust the response Content-Type alone: some sources return HTML error pages as images.
+        return file.openInputStream().use { ImageUtil.findImageType(it) }?.extension
+            ?: throw IOException("Server response is not a supported image")
     }
 
     /**
@@ -696,15 +718,22 @@ class Downloader(
         mangaDir: UniFile,
         dirname: String,
         tmpDir: UniFile,
-    ) {
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
+    ): UniFile {
+        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
+            ?: throw IOException("Failed to create temporary CBZ archive")
         ZipWriter(context, zip).use { writer ->
             tmpDir.listFiles()?.forEach { file ->
                 writer.write(file)
             }
         }
-        zip.renameTo("$dirname.cbz")
+        if (!zip.renameTo("$dirname.cbz")) {
+            throw IOException("Failed to rename temporary CBZ archive")
+        }
+        val archivedChapter = mangaDir.findFile("$dirname.cbz")
+            ?: throw IOException("CBZ archive is missing after rename")
+        // Keep the source pages until the completed archive is present at its final path.
         tmpDir.delete()
+        return archivedChapter
     }
 
     /**

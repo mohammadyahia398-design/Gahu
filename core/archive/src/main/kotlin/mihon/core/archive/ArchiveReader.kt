@@ -3,20 +3,56 @@ package mihon.core.archive
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
-import me.zhanghai.android.libarchive.ArchiveException
 import java.io.Closeable
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
     private val address = Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
 
-    fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = ArchiveInputStream(address, size).use {
+    private val lock = Any()
+    private var activeStreams = 0
+    private var closeRequested = false
+    private var unmapped = false
+
+    private fun newStream(): ArchiveInputStream = synchronized(lock) {
+        check(!closeRequested) { "Archive reader is already closed" }
+        activeStreams++
+        val released = AtomicBoolean(false)
+        try {
+            ArchiveInputStream(address, size) {
+                if (released.compareAndSet(false, true)) releaseStream()
+            }
+        } catch (error: Throwable) {
+            if (released.compareAndSet(false, true)) {
+                activeStreams--
+                unmapIfUnused()
+            }
+            throw error
+        }
+    }
+
+    private fun releaseStream() {
+        synchronized(lock) {
+            activeStreams--
+            unmapIfUnused()
+        }
+    }
+
+    private fun unmapIfUnused() {
+        if (closeRequested && activeStreams == 0 && !unmapped) {
+            unmapped = true
+            Os.munmap(address, size)
+        }
+    }
+
+    fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = newStream().use {
         block(generateSequence { it.getNextEntry() })
     }
 
     fun getInputStream(entryName: String): InputStream? {
-        val archive = ArchiveInputStream(address, size)
+        val archive = newStream()
         try {
             while (true) {
                 val entry = archive.getNextEntry() ?: break
@@ -24,15 +60,18 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
                     return archive
                 }
             }
-        } catch (e: ArchiveException) {
+        } catch (error: Throwable) {
             archive.close()
-            throw e
+            throw error
         }
         archive.close()
         return null
     }
 
     override fun close() {
-        Os.munmap(address, size)
+        synchronized(lock) {
+            closeRequested = true
+            unmapIfUnused()
+        }
     }
 }
