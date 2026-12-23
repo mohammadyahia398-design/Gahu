@@ -102,7 +102,7 @@ class DownloadStore(
         val downloads = mutableListOf<Download>()
         if (storedEntries.isNotEmpty()) {
             val cachedManga = mutableMapOf<Long, Manga?>()
-            for ((key, obj) in storedEntries) {
+            for ((_, obj) in storedEntries) {
                 val manga = cachedManga.getOrPut(obj.mangaId) {
                     getManga.await(obj.mangaId)
                 } ?: continue
