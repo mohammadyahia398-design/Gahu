@@ -53,7 +53,6 @@ import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import nl.adaptivity.xmlutil.serialization.XML
-import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -600,7 +599,7 @@ class Downloader(
                         // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
-                    val extension = getImageExtension(it, file)
+                    val extension = getImageExtension(file)
                     if (!file.renameTo("$filename.$extension")) {
                         throw IOException("Failed to finalize downloaded page image")
                     }
@@ -659,7 +658,7 @@ class Downloader(
      * @param response the network response of the image.
      * @param file the file where the image is already downloaded.
      */
-    private fun getImageExtension(response: Response, file: UniFile): String {
+    private fun getImageExtension(file: UniFile): String {
         // Do not trust the response Content-Type alone: some sources return HTML error pages as images.
         return file.openInputStream().use { ImageUtil.findImageType(it) }?.extension
             ?: throw IOException("Server response is not a supported image")
