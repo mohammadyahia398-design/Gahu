@@ -13,6 +13,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
+import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
@@ -34,6 +35,8 @@ class ChapterExportWorker(
     @Inject private lateinit var getManga: GetManga
     @Inject private lateinit var getChapter: GetChapter
     @Inject private lateinit var exportManager: ChapterExportManager
+
+    private val notificationId: Int get() = id.hashCode()
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -58,14 +61,16 @@ class ChapterExportWorker(
                 setProgress(workDataOf(PROGRESS_KEY to completed, TOTAL_KEY to total))
                 setForeground(createForegroundInfo(completed, total))
             }
+            notifyResult(success = true)
             Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Chapter export failed" }
+            notifyResult(success = false)
             Result.failure()
         } finally {
-            context.cancelNotification(NOTIFICATION_ID)
+            context.cancelNotification(notificationId)
         }
     }
 
@@ -79,7 +84,7 @@ class ChapterExportWorker(
             if (total > 0) setProgress(total, completed, false) else setProgress(0, 0, true)
         }.build()
         return ForegroundInfo(
-            NOTIFICATION_ID,
+            notificationId,
             notification,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
@@ -89,6 +94,20 @@ class ChapterExportWorker(
         )
     }
 
+    private fun notifyResult(success: Boolean) {
+        context.notify(notificationId + 1, Notifications.CHANNEL_COMMON) {
+            setContentTitle(
+                context.stringResource(
+                    if (success) MR.strings.chapter_export_complete else MR.strings.chapter_export_failed,
+                ),
+            )
+            setSmallIcon(
+                if (success) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error,
+            )
+            setAutoCancel(true)
+        }
+    }
+
     companion object {
         private const val MANGA_ID_KEY = "chapter_export_manga_id"
         private const val CHAPTER_IDS_KEY = "chapter_export_chapter_ids"
@@ -96,7 +115,6 @@ class ChapterExportWorker(
         private const val FORMAT_KEY = "chapter_export_format"
         private const val PROGRESS_KEY = "chapter_export_progress"
         private const val TOTAL_KEY = "chapter_export_total"
-        private const val NOTIFICATION_ID = -802
         private const val MAX_CHAPTERS_PER_EXPORT = 900
 
         fun startNow(
