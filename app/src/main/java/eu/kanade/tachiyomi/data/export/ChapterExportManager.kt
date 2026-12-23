@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.util.ImageDecoder
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -241,7 +240,7 @@ class ChapterExportManager(
             inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight)
         }
         val bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options)
-            ?: ImageDecoder.decode(encoded.inputStream())
+            ?: throw IOException("Unsupported or corrupted image: unable to decode page")
         return scaleBitmapIfNeeded(bitmap)
     }
 
