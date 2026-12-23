@@ -601,7 +601,9 @@ class Downloader(
                         stream = file.openOutputStream(it.code == 206),
                     )
                     val extension = getImageExtension(it, file)
-                    file.renameTo("$filename.$extension")
+                    if (!file.renameTo("$filename.$extension")) {
+                        throw IOException("Failed to finalize downloaded page image")
+                    }
                 }
             } catch (e: HttpException) {
                 if (e.code == 416) {
@@ -641,9 +643,13 @@ class Downloader(
             }
         } ?: return null
         chapterCache.removeImage(imageUrl)
-        val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) } ?: return tmpFile
-        tmpFile.renameTo("$filename.${extension.extension}")
-        return tmpFile
+        val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) }
+            ?: throw IOException("Cached page data is not a supported image")
+        if (!tmpFile.renameTo("$filename.${extension.extension}")) {
+            throw IOException("Failed to finalize cached page image")
+        }
+        return tmpDir.findFile("$filename.${extension.extension}")
+            ?: throw IOException("Finalized cached page image is missing")
     }
 
     /**
@@ -654,8 +660,9 @@ class Downloader(
      * @param file the file where the image is already downloaded.
      */
     private fun getImageExtension(response: Response, file: UniFile): String {
-        val mime = response.body.contentType()?.run { if (type == "image") "image/$subtype" else null }
-        return ImageUtil.getExtensionFromMimeType(mime) { file.openInputStream() }
+        // Do not trust the response Content-Type alone: some sources return HTML error pages as images.
+        return file.openInputStream().use { ImageUtil.findImageType(it) }?.extension
+            ?: throw IOException("Server response is not a supported image")
     }
 
     /**
