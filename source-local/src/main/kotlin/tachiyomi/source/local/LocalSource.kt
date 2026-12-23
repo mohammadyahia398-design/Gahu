@@ -24,6 +24,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.decodeFromStream
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
@@ -175,8 +177,16 @@ class LocalSource(
                 .firstOrNull { it.name == COMIC_INFO_FILE }
             val noXmlFile = mangaDirFiles
                 .firstOrNull { it.name == ".noxml" }
-            val legacyJsonDetailsFile = mangaDirFiles
-                .firstOrNull { it.extension == "json" }
+            val legacyJsonDetailsFile = mangaDirFiles.firstNotNullOfOrNull { file ->
+                if (file.extension != "json") return@firstNotNullOfOrNull null
+                runCatching {
+                    val jsonObject = file.openInputStream().use { json.decodeFromStream<JsonObject>(it) }
+                    val hasKnownFields = jsonObject.keys.any {
+                        it in setOf("title", "author", "artist", "description", "genre", "status")
+                    }
+                    file.takeIf { file.name == "details.json" || hasKnownFields }
+                }.getOrNull()
+            }
 
             when {
                 // Top level ComicInfo.xml
@@ -188,7 +198,10 @@ class LocalSource(
                 // Old custom JSON format
                 // TODO: remove support for this entirely after a while
                 legacyJsonDetailsFile != null -> {
-                    json.decodeFromStream<MangaDetails>(legacyJsonDetailsFile.openInputStream()).run {
+                    val legacyDetails = legacyJsonDetailsFile.openInputStream().use {
+                        json.decodeFromStream<JsonObject>(it)
+                    }
+                    json.decodeFromJsonElement<MangaDetails>(legacyDetails).run {
                         title?.let { manga.title = it }
                         author?.let { manga.author = it }
                         artist?.let { manga.artist = it }
@@ -204,7 +217,7 @@ class LocalSource(
                         ?.use {
                             val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
                             it.write(comicInfoString.toByteArray())
-                            legacyJsonDetailsFile.delete()
+                            // Keep the original JSON as a recovery backup.
                         }
                 }
 
