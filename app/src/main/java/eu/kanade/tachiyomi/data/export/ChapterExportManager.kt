@@ -45,7 +45,6 @@ class ChapterExportManager(
     private val sourceManager: SourceManager,
 ) {
     private data class ChapterPages(
-        val chapter: Chapter,
         val file: UniFile,
         val names: List<String>,
         val folderName: String,
@@ -91,7 +90,7 @@ class ChapterExportManager(
             ) ?: throw IOException("Downloaded chapter is missing: ${chapter.name}")
             val names = getImageNames(file)
             if (names.isEmpty()) throw IOException("Chapter contains no readable pages: ${chapter.name}")
-            ChapterPages(chapter, file, names, safeSegment(chapter.name, chapter.id))
+            ChapterPages(file, names, safeSegment(chapter.name, chapter.id))
         }
         val totalPages = chapterPages.sumOf { it.names.size }
         require(totalPages > 0) { "The selected chapters contain no pages" }
