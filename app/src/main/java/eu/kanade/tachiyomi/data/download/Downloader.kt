@@ -445,7 +445,16 @@ class Downloader(
             return
         }
 
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX) ?: run {
+            download.status = Download.State.ERROR
+            notifier.onError(
+                "Failed to create temporary chapter directory",
+                download.chapter.name,
+                download.manga.title,
+                download.manga.id,
+            )
+            return
+        }
 
         try {
             // If the page list already exists, start from the file
