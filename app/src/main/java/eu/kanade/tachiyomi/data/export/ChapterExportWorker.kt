@@ -33,7 +33,9 @@ class ChapterExportWorker(
     private val graph: AppGraph = context.metroGraph()
 
     @Inject private lateinit var getManga: GetManga
+
     @Inject private lateinit var getChapter: GetChapter
+
     @Inject private lateinit var exportManager: ChapterExportManager
 
     private val notificationId: Int get() = id.hashCode()
