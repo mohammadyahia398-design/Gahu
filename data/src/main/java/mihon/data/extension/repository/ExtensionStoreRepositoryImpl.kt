@@ -109,6 +109,8 @@ class ExtensionStoreRepositoryImpl(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
         }
