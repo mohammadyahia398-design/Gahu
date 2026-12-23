@@ -77,6 +77,8 @@ fun MangaBottomActionMenu(
     onMarkPreviousAsReadClicked: (() -> Unit)? = null,
     onDownloadClicked: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
+    onExportZipClicked: (() -> Unit)? = null,
+    onExportPdfClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -262,7 +264,7 @@ fun LibraryBottomActionMenu(
                     if (isActive) confirm[toConfirmIndex] = false
                 }
             }
-            val itemOverflow = onDownloadClicked != null
+            val itemOverflow = onDownloadClicked != null || onExportZipClicked != null || onExportPdfClicked != null
             Row(
                 modifier = Modifier
                     .windowInsetsPadding(
@@ -346,6 +348,18 @@ fun LibraryBottomActionMenu(
                                 text = { Text(stringResource(MR.strings.action_delete)) },
                                 onClick = onDeleteClicked,
                             )
+                            onExportZipClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_zip)) },
+                                    onClick = onExport,
+                                )
+                            }
+                            onExportPdfClicked?.let { onExport ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(MR.strings.chapter_export_pdf)) },
+                                    onClick = onExport,
+                                )
+                            }
                         }
                     }
                 }
