@@ -18,8 +18,10 @@ class GetExtensionLanguages(
             extensionManager.availableExtensionsFlow,
             extensionManager.loadedExtensionsFlow,
         ) { enabledLanguage, availableExtensions, loadedExtensions ->
-            (availableExtensions.flatMap { it.sources.map { source -> source.lang } } +
-                loadedExtensions.flatMap { it.sources.map { source -> source.lang } })
+            (
+                availableExtensions.flatMap { it.sources.map { source -> source.lang } } +
+                    loadedExtensions.flatMap { it.sources.map { source -> source.lang } }
+                )
                 .distinct()
                 .sortedWith(
                     compareBy<String> { it !in enabledLanguage }.then(LocaleHelper.comparator),
