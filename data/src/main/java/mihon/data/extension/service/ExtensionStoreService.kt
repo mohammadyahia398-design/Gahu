@@ -136,3 +136,5 @@ class ExtensionStoreService(
         return if (isGzip) gzip().buffer() else this
     }
 }
+
+private const val MAX_INDEX_REDIRECTS = 5
