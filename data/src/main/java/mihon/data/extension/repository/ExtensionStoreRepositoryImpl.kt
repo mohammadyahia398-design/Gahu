@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.extension.model.Extension
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +29,7 @@ import tachiyomi.data.subscribeToList
 import tachiyomi.data.subscribeToOne
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.ConcurrentHashMap
 
 @Inject
 @SingleIn(AppScope::class)
@@ -37,6 +39,9 @@ class ExtensionStoreRepositoryImpl(
     private val service: ExtensionStoreService,
     private val database: Database,
 ) : ExtensionStoreRepository {
+
+    // Keep the last known-good listing per store so a temporary outage doesn't make its extensions obsolete.
+    private val lastSuccessfulExtensions = ConcurrentHashMap<String, List<Extension.Available>>()
 
     private val stores = database.extension_storeQueries.getAll(::extensionStoreMapper)
         .subscribeToList()
@@ -126,18 +131,30 @@ class ExtensionStoreRepositoryImpl(
     override suspend fun fetchExtensions(): List<Extension.Available> {
         return try {
             supervisorScope {
-                database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList().map { store ->
+                val currentStores = database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList()
+                val activeUrls = currentStores.mapTo(HashSet()) { it.indexUrl }
+                lastSuccessfulExtensions.keys.retainAll(activeUrls)
+
+                currentStores.map { store ->
                     async {
-                        service.getExtensions(store).onFailure {
-                            this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
-                                "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
-                            }
-                        }
+                        val result = service.getExtensions(store)
+                        result.fold(
+                            onSuccess = { extensions ->
+                                lastSuccessfulExtensions[store.indexUrl] = extensions
+                                extensions
+                            },
+                            onFailure = { error ->
+                                this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, error) {
+                                    "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'; retaining last successful listing"
+                                }
+                                lastSuccessfulExtensions[store.indexUrl].orEmpty()
+                            },
+                        )
                     }
-                }
-                    .awaitAll()
-                    .flatMap { it.getOrDefault(emptyList()) }
+                }.awaitAll().flatten()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             emptyList()
