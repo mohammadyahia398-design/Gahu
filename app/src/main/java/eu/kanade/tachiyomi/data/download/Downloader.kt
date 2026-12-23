@@ -66,6 +66,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -500,16 +501,19 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ.get()) {
+            // Do not mark a chapter as downloaded until its final destination is verified.
+            val savedChapter = if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else {
-                tmpDir.renameTo(chapterDirname)
+                if (!tmpDir.renameTo(chapterDirname)) {
+                    throw IOException("Failed to move downloaded chapter to its final directory")
+                }
+                mangaDir.findFile(chapterDirname)
+                    ?: throw IOException("Downloaded chapter directory is missing after rename")
             }
+
             cache.addChapter(chapterDirname, mangaDir, download.manga)
-
-            DiskUtil.createNoMediaFile(tmpDir, context)
-
+            DiskUtil.createNoMediaFile(if (savedChapter.isDirectory) savedChapter else mangaDir, context)
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -696,15 +700,22 @@ class Downloader(
         mangaDir: UniFile,
         dirname: String,
         tmpDir: UniFile,
-    ) {
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
+    ): UniFile {
+        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
+            ?: throw IOException("Failed to create temporary CBZ archive")
         ZipWriter(context, zip).use { writer ->
             tmpDir.listFiles()?.forEach { file ->
                 writer.write(file)
             }
         }
-        zip.renameTo("$dirname.cbz")
+        if (!zip.renameTo("$dirname.cbz")) {
+            throw IOException("Failed to rename temporary CBZ archive")
+        }
+        val archivedChapter = mangaDir.findFile("$dirname.cbz")
+            ?: throw IOException("CBZ archive is missing after rename")
+        // Keep the source pages until the completed archive is present at its final path.
         tmpDir.delete()
+        return archivedChapter
     }
 
     /**
