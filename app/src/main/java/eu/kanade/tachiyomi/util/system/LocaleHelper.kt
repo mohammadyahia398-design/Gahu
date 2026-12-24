@@ -16,7 +16,9 @@ object LocaleHelper {
      * Sorts by display name, except keeps the "all" (displayed as "Multi") locale at the top.
      */
     val comparator = { a: String, b: String ->
-        if (a == "ar") {
+        if (a == b) {
+            0
+        } else if (a == "ar") {
             -1
         } else if (b == "ar") {
             1
