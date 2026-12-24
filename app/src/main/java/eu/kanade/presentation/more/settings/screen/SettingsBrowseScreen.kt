@@ -80,17 +80,8 @@ data object SettingsBrowseScreen : SearchableSettings {
                             if (newValue) {
                                 (context as FragmentActivity).authenticate(
                                     title = context.stringResource(MR.strings.pref_show_nsfw_content),
-                                ).also { authenticated ->
-                                    if (authenticated) {
-                                        sourcePreferences.enabledContentWarnings.set(
-                                            sourcePreferences.enabledContentWarnings.get() + ContentWarning.NSFW,
-                                        )
-                                    }
-                                }
-                            } else {
-                                sourcePreferences.enabledContentWarnings.set(
-                                    sourcePreferences.enabledContentWarnings.get() - ContentWarning.NSFW,
                                 )
+                            } else {
                                 true
                             }
                         },
