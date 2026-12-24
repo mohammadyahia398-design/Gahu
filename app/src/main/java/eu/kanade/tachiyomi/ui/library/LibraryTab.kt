@@ -54,7 +54,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 
 @Composable
-fun LibraryTab(hentaiOnly: Boolean = false) {
+fun LibraryTab() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val resultBus = LocalResultEventBus.current
@@ -62,9 +62,6 @@ fun LibraryTab(hentaiOnly: Boolean = false) {
     val haptic = LocalHapticFeedback.current
 
     val viewModel = metroViewModel<LibraryViewModel>()
-    LaunchedEffect(viewModel, hentaiOnly) {
-        viewModel.setHentaiOnly(hentaiOnly)
-    }
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -86,7 +83,7 @@ fun LibraryTab(hentaiOnly: Boolean = false) {
     Scaffold(
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
-                defaultTitle = stringResource(if (hentaiOnly) MR.strings.label_hentai else MR.strings.label_library),
+                defaultTitle = stringResource(MR.strings.label_library),
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
                 page = state.coercedActiveCategoryIndex,
             )
@@ -257,7 +254,7 @@ fun LibraryTab(hentaiOnly: Boolean = false) {
         viewModel.search(it.query)
     }
 
-    ResultEffect<Unit>(resultKey = (if (hentaiOnly) TopLevelRoute.Hentai else TopLevelRoute.Library).reselectEventKey) {
+    ResultEffect<Unit>(resultKey = TopLevelRoute.Library.reselectEventKey) {
         viewModel.showSettingsDialog()
     }
 }
