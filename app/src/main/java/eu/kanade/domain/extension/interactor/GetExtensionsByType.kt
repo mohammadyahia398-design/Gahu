@@ -44,8 +44,10 @@ class GetExtensionsByType(
                     installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
                         (
                             (extension.contentWarning == ContentWarning.NSFW && showNsfwContent) ||
-                                (extension.contentWarning != ContentWarning.NSFW &&
-                                    extension.contentWarning in enabledContentWarnings)
+                                (
+                                    extension.contentWarning != ContentWarning.NSFW &&
+                                        extension.contentWarning in enabledContentWarnings
+                                    )
                             )
                 }
                 .flatMap { ext ->
