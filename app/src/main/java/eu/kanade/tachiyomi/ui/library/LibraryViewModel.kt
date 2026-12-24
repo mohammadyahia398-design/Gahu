@@ -15,6 +15,7 @@ import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
@@ -92,6 +93,7 @@ class LibraryViewModel(
     private val updateManga: UpdateManga,
     private val setMangaCategories: SetMangaCategories,
     private val preferences: BasePreferences,
+    private val sourcePreferences: SourcePreferences,
     private val libraryPreferences: LibraryPreferences,
     private val coverCache: CoverCache,
     private val sourceManager: SourceManager,
@@ -105,6 +107,12 @@ class LibraryViewModel(
     private val searchQuery = MutableStateFlow<String?>(null)
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
+
+    private val hentaiOnly = MutableStateFlow(false)
+
+    fun setHentaiOnly(value: Boolean) {
+        hentaiOnly.value = value
+    }
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
@@ -151,9 +159,11 @@ class LibraryViewModel(
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
-        val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
-        val filteredFavorites = favorites
+        hentaiOnly,
+    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences, showHentaiOnly ->
+        val visibleFavorites = favorites.filter { it.isHentaiContent() == showHentaiOnly }
+        val showSystemCategory = visibleFavorites.any { it.libraryManga.categories.contains(0) }
+        val filteredFavorites = visibleFavorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
@@ -205,6 +215,13 @@ class LibraryViewModel(
         )
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
+
+    private fun LibraryItem.isHentaiContent(): Boolean = libraryManga.manga.genre.orEmpty().any { rawTag ->
+        rawTag.split(',', '/', '|', ';').any { part ->
+            val tag = part.trim().lowercase().replace(Regex("[^a-z0-9+]"), "")
+            tag in HENTAI_CONTENT_TAGS
+        }
+    }
 
     private data class DisplayPreferences(
         val showCategoryTabs: Boolean,
@@ -853,3 +870,5 @@ class LibraryViewModel(
         }
     }
 }
+
+private val HENTAI_CONTENT_TAGS = setOf("hentai", "adult", "18+", "18plus")
