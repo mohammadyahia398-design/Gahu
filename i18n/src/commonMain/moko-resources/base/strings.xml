@@ -1097,7 +1097,4 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
-    <string name="label_hentai">Hentai</string>
-    <string name="pref_show_hentai_section">Show Hentai section</string>
-    <string name="pref_show_hentai_section_summary">Show a separate section for titles tagged Hentai, Adult, or 18+. Hidden by default.</string>
 </resources>
