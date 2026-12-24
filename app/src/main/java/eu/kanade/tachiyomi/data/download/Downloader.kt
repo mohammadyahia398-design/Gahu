@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -226,32 +227,35 @@ class Downloader(
             val activeDownloadsFlow = combine(
                 queueState,
                 downloadPreferences.parallelSourceLimit.changes(),
-            ) { a, b -> a to b }.transformLatest { (queue, parallelCount) ->
-                while (true) {
-                    val activeDownloads = queue.asSequence()
-                        // Ignore completed downloads, leave them in the queue
-                        .filter { it.status.value <= Download.State.DOWNLOADING.value }
-                        .groupBy { it.source }
-                        .toList()
-                        .take(parallelCount)
-                        .map { (_, downloads) -> downloads.first() }
-                    emit(activeDownloads)
+                downloadPreferences.parallelPageLimit.changes(),
+            ) { queue, sourceLimit, pageLimit -> Triple(queue, sourceLimit, pageLimit) }
+                .transformLatest { (queue, sourceLimit, pageLimit) ->
+                    while (true) {
+                        val activeDownloads = queue.asSequence()
+                            // Ignore completed downloads, leave them in the queue
+                            .filter { it.status.value <= Download.State.DOWNLOADING.value }
+                            .groupBy { it.source }
+                            .toList()
+                            .take(sourceLimit)
+                            .map { (_, downloads) -> downloads.first() }
+                        emit(activeDownloads to pageLimit)
 
-                    if (activeDownloads.isEmpty()) break
-                    // Suspend until a download enters the ERROR state
-                    val activeDownloadsErroredFlow =
-                        combine(activeDownloads.map(Download::statusFlow)) { states ->
-                            states.contains(Download.State.ERROR)
-                        }.filter { it }
-                    activeDownloadsErroredFlow.first()
+                        if (activeDownloads.isEmpty()) break
+                        // Suspend until a download enters the ERROR state
+                        val activeDownloadsErroredFlow =
+                            combine(activeDownloads.map(Download::statusFlow)) { states ->
+                                states.contains(Download.State.ERROR)
+                            }.filter { it }
+                        activeDownloadsErroredFlow.first()
+                    }
                 }
-            }
                 .distinctUntilChanged()
 
             // Use supervisorScope to cancel child jobs when the downloader job is cancelled
             supervisorScope {
                 val sourceJobs = mutableMapOf<HttpSource, Job>()
                 val downloadJobs = ConcurrentHashMap<Download, Job>()
+                var activePageLimit = downloadPreferences.parallelPageLimit.get()
 
                 // A source runs several of its chapters at once, so a removed one is stopped by itself
                 launch {
@@ -260,7 +264,13 @@ class Downloader(
                     }
                 }
 
-                activeDownloadsFlow.collectLatest { activeDownloads ->
+                activeDownloadsFlow.collectLatest { (activeDownloads, pageLimit) ->
+                    if (pageLimit != activePageLimit) {
+                        sourceJobs.values.forEach { it.cancelAndJoin() }
+                        sourceJobs.clear()
+                        activePageLimit = pageLimit
+                    }
+
                     val activeSources = activeDownloads.map { it.source }
                     val sourceJobsToStop = sourceJobs.filter { it.key !in activeSources }
                     sourceJobsToStop.forEach { (source, job) ->
@@ -270,7 +280,7 @@ class Downloader(
 
                     val sourcesToStart = activeSources.filter { it !in sourceJobs }
                     sourcesToStart.forEach { source ->
-                        sourceJobs[source] = launchSourceJob(source, downloadJobs, owner)
+                        sourceJobs[source] = launchSourceJob(source, downloadJobs, owner, pageLimit)
                     }
                 }
             }
@@ -286,8 +296,9 @@ class Downloader(
         source: HttpSource,
         downloadJobs: MutableMap<Download, Job>,
         owner: Job,
+        pageLimit: Int,
     ) = launch(Dispatchers.IO) {
-        val slots = Semaphore(downloadPreferences.parallelPageLimit.get())
+        val slots = Semaphore(pageLimit)
         while (true) {
             // A canceled job can mark a chapter as downloading after it's been reset, so that counts as waiting too
             val download = queueState
