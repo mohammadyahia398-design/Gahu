@@ -73,20 +73,6 @@ data object SettingsBrowseScreen : SearchableSettings {
                         onValueChanged = { true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.showHentaiSection,
-                        title = stringResource(MR.strings.pref_show_hentai_section),
-                        subtitle = stringResource(MR.strings.pref_show_hentai_section_summary),
-                        onValueChanged = { newValue ->
-                            if (newValue) {
-                                (context as FragmentActivity).authenticate(
-                                    title = context.stringResource(MR.strings.pref_show_hentai_section),
-                                )
-                            } else {
-                                true
-                            }
-                        },
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.showNsfwContent,
                         title = stringResource(MR.strings.pref_show_nsfw_content),
                         subtitle = stringResource(MR.strings.pref_show_nsfw_content_summary),
