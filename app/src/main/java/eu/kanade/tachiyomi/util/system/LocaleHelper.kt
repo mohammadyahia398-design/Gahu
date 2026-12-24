@@ -13,7 +13,7 @@ import java.util.Locale
 object LocaleHelper {
 
     /**
-     * Sorts by display name, except keeps the "all" (displayed as "Multi") locale at the top.
+     * Prioritizes Arabic, then keeps the "all" (displayed as "Multi") locale ahead of other languages.
      */
     val comparator = { a: String, b: String ->
         if (a == b) {
