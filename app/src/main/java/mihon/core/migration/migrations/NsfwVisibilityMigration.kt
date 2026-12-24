@@ -41,12 +41,16 @@ class NsfwVisibilityMigration(
         }
 
         val currentWarnings = warningsPreference.get()
-        val safeWarnings = currentWarnings - ContentWarning.NSFW
+        val migratedWarnings = if (showNsfwPreference.get()) {
+            currentWarnings + ContentWarning.NSFW
+        } else {
+            currentWarnings - ContentWarning.NSFW
+        }
         warningsPreference.set(
-            if (safeWarnings.isEmpty()) {
+            if (migratedWarnings.isEmpty()) {
                 setOf(ContentWarning.SAFE, ContentWarning.MIXED)
             } else {
-                safeWarnings
+                migratedWarnings
             },
         )
 
