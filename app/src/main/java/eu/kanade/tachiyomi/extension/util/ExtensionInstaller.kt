@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.installer.Installer
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -45,6 +46,7 @@ class ExtensionInstaller(
     @AppCoroutineScope private val scope: CoroutineScope,
     private val context: Context,
     basePreferences: BasePreferences,
+    private val sourcePreferences: SourcePreferences,
     networkHelper: NetworkHelper,
 ) {
 
@@ -65,7 +67,12 @@ class ExtensionInstaller(
         extension: Extension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
     ): Flow<InstallStep> {
-        if (extension.contentWarning != ContentWarning.SAFE) {
+        val isContentWarningAllowed = when (extension.contentWarning) {
+            ContentWarning.SAFE -> ContentWarning.SAFE in sourcePreferences.enabledContentWarnings.get()
+            ContentWarning.MIXED -> ContentWarning.MIXED in sourcePreferences.enabledContentWarnings.get()
+            ContentWarning.NSFW -> sourcePreferences.showNsfwContent.get()
+        }
+        if (!isContentWarningAllowed) {
             return flowOf(InstallStep.Error)
         }
         val downloadId = extension.pkgName.hashCode().toLong()
@@ -82,15 +89,19 @@ class ExtensionInstaller(
                 val request = Request.Builder().url(extension.apkUrl).build()
                 httpClient.newCall(request).await().use { response ->
                     if (!response.isSuccessful) {
-                        throw Exception("Failed to download extension")
+                        throw Exception("Extension download failed: HTTP ${response.code} ${response.message}")
                     }
-                    // Interruptible so cancelInstall stops the body read too
+                    val body = response.body ?: throw Exception("Extension download returned an empty response body")
+                    // Interruptible so cancelInstall stops the body read too.
                     runInterruptible {
-                        response.body.byteStream().use { input ->
+                        body.byteStream().use { input ->
                             tmpFile.outputStream().use { output ->
                                 input.copyTo(output)
                             }
                         }
+                    }
+                    if (!tmpFile.isFile || tmpFile.length() == 0L) {
+                        throw Exception("Extension download completed with an empty APK")
                     }
                 }
 
