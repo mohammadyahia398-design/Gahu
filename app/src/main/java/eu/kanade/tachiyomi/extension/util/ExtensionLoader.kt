@@ -119,7 +119,8 @@ internal object ExtensionLoader {
         val trustExtension = context.appGraph.trustExtension
         val sourcePreferences = context.appGraph.sourcePreferences
         val stores = context.appGraph.extensionStoreRepository.getAllAsFlow().first()
-        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get()
+        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() +
+            if (sourcePreferences.showNsfwContent.get()) setOf(ContentWarning.NSFW) else emptySet()
         val applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get()
 
         val pkgManager = context.packageManager
@@ -204,7 +205,8 @@ internal object ExtensionLoader {
             extensionInfo = extensionPackage,
             trustExtension = context.appGraph.trustExtension,
             stores = context.appGraph.extensionStoreRepository.getAll(),
-            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get(),
+            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() +
+                if (sourcePreferences.showNsfwContent.get()) setOf(ContentWarning.NSFW) else emptySet(),
             applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get(),
         )
     }
@@ -378,9 +380,11 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
         }
 
-        // Gahu's content policy is SAFE-only. Unknown, mixed and adult ratings fail closed.
-        if (contentWarning != ContentWarning.SAFE) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning is blocked by the SAFE-only policy" }
+        // Apply the selected content policy to installed extensions unless the user opted out of it.
+        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
+            logcat(LogPriority.WARN) {
+                "Extension $pkgName with $contentWarning is hidden by the selected content-warning settings"
+            }
             return notLoaded(Extension.NotLoaded.Reason.Filtered, libVersion)
         }
 

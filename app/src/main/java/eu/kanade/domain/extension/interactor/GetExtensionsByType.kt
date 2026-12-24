@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import mihon.domain.extension.model.ContentWarning
 
 @Inject
 class GetExtensionsByType(
@@ -15,14 +16,21 @@ class GetExtensionsByType(
 ) {
 
     fun subscribe(): Flow<Extensions> {
-        val enabledContentWarnings = preferences.enabledContentWarnings.get()
+        val preferencesFlow = combine(
+            preferences.enabledLanguages.changes(),
+            preferences.enabledContentWarnings.changes(),
+            preferences.showNsfwContent.changes(),
+        ) { enabledLanguages, enabledContentWarnings, showNsfwContent ->
+            Triple(enabledLanguages, enabledContentWarnings, showNsfwContent)
+        }
 
         return combine(
-            preferences.enabledLanguages.changes(),
+            preferencesFlow,
             extensionManager.loadedExtensionsFlow,
             extensionManager.notLoadedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _loaded, _notLoaded, _available ->
+        ) { preferenceState, _loaded, _notLoaded, _available ->
+            val (enabledLanguages, enabledContentWarnings, showNsfwContent) = preferenceState
             val byName = compareBy<Extension, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
 
             val (loadedUpdates, loaded) = _loaded.partition { it.hasUpdate }
@@ -34,7 +42,13 @@ class GetExtensionsByType(
             val available = _available
                 .filter { extension ->
                     installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
-                        extension.contentWarning in enabledContentWarnings
+                        (
+                            (extension.contentWarning == ContentWarning.NSFW && showNsfwContent) ||
+                                (
+                                    extension.contentWarning != ContentWarning.NSFW &&
+                                        extension.contentWarning in enabledContentWarnings
+                                    )
+                            )
                 }
                 .flatMap { ext ->
                     ext.sources.filter { it.lang in enabledLanguages }
@@ -48,7 +62,8 @@ class GetExtensionsByType(
                         }
                 }
                 .sortedWith(
-                    compareBy<Extension.Available, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    compareBy<Extension.Available> { it.lang != "ar" }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
                         .thenBy { it.store.signingKey },
                 )
 

@@ -61,7 +61,6 @@ data object SettingsBrowseScreen : SearchableSettings {
                         entries = mapOf(
                             ContentWarning.SAFE to stringResource(MR.strings.ext_content_warning_safe),
                             ContentWarning.MIXED to stringResource(MR.strings.ext_content_warning_mixed),
-                            ContentWarning.NSFW to stringResource(MR.strings.ext_content_warning_nsfw),
                         ),
                         title = stringResource(MR.strings.pref_allowed_content_warnings),
                         subtitleProvider = { value, entries ->
@@ -71,11 +70,16 @@ data object SettingsBrowseScreen : SearchableSettings {
                                 .takeUnless { it.isBlank() }
                                 ?: stringResource(MR.strings.none)
                         },
+                        onValueChanged = { true },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.showNsfwContent,
+                        title = stringResource(MR.strings.pref_show_nsfw_content),
+                        subtitle = stringResource(MR.strings.pref_show_nsfw_content_summary),
                         onValueChanged = { newValue ->
-                            val added = newValue - sourcePreferences.enabledContentWarnings.get()
-                            if (added.any { it != ContentWarning.SAFE }) {
+                            if (newValue) {
                                 (context as FragmentActivity).authenticate(
-                                    title = context.stringResource(MR.strings.pref_allowed_content_warnings),
+                                    title = context.stringResource(MR.strings.pref_show_nsfw_content),
                                 )
                             } else {
                                 true

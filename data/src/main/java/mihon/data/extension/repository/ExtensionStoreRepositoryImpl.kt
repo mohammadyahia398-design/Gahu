@@ -9,6 +9,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
@@ -42,6 +44,38 @@ class ExtensionStoreRepositoryImpl(
 
     // Keep the last known-good listing per store so a temporary outage doesn't make its extensions obsolete.
     private val lastSuccessfulExtensions = ConcurrentHashMap<String, List<Extension.Available>>()
+
+    init {
+        // Seed the official Arabic-friendly extension index only when the user has no stores configured.
+        scope.launch(Dispatchers.IO) {
+            ensureDefaultStore()
+        }
+    }
+
+    private suspend fun ensureDefaultStore() {
+        if (getAll().isNotEmpty()) return
+
+        val store = service.fetch(DEFAULT_EXTENSION_STORE_URL).getOrElse {
+            logcat(LogPriority.WARN, it) { "Unable to add the default Keiyoushi extension store" }
+            return
+        }
+
+        if (store.signingKey != DEFAULT_EXTENSION_STORE_SIGNING_KEY) {
+            logcat(LogPriority.ERROR) {
+                "Rejected the default Keiyoushi extension store because its signing key did not match the pinned key"
+            }
+            return
+        }
+
+        database.transaction {
+            val currentStores = database.extension_storeQueries
+                .getAll(::extensionStoreMapper)
+                .awaitAsList()
+            if (currentStores.isEmpty()) {
+                upsert(store)
+            }
+        }
+    }
 
     private val stores = database.extension_storeQueries.getAll(::extensionStoreMapper)
         .subscribeToList()
@@ -78,6 +112,7 @@ class ExtensionStoreRepositoryImpl(
 
     override suspend fun refreshAll() {
         try {
+            if (getAll().isEmpty()) ensureDefaultStore()
             val refreshed = stores.first().mapNotNull { store ->
                 service.fetch(store.indexUrl)
                     .onFailure {
@@ -205,3 +240,8 @@ class ExtensionStoreRepositoryImpl(
         iconUrl = iconUrl,
     )
 }
+
+private const val DEFAULT_EXTENSION_STORE_URL =
+    "https://github.com/keiyoushi/extensions/raw/repo/index.pb"
+private const val DEFAULT_EXTENSION_STORE_SIGNING_KEY =
+    "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
