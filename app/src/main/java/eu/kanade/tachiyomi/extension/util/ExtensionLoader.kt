@@ -119,7 +119,8 @@ internal object ExtensionLoader {
         val trustExtension = context.appGraph.trustExtension
         val sourcePreferences = context.appGraph.sourcePreferences
         val stores = context.appGraph.extensionStoreRepository.getAllAsFlow().first()
-        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get()
+        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() +
+            if (sourcePreferences.showNsfwContent.get()) setOf(ContentWarning.NSFW) else emptySet()
         val applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get()
 
         val pkgManager = context.packageManager
