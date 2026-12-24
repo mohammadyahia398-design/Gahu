@@ -31,9 +31,10 @@ data object SettingsSecurityScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val securityPreferences = remember { context.appGraph.securityPreferences }
+        val sourcePreferences = remember { context.appGraph.sourcePreferences }
         val privacyPreferences = remember { context.appGraph.privacyPreferences }
         return buildList(2) {
-            add(getSecurityGroup(securityPreferences))
+            add(getSecurityGroup(securityPreferences, sourcePreferences))
             if (!telemetryIncluded) return@buildList
             add(getFirebaseGroup(privacyPreferences))
         }
@@ -42,6 +43,7 @@ data object SettingsSecurityScreen : SearchableSettings {
     @Composable
     private fun getSecurityGroup(
         securityPreferences: SecurityPreferences,
+        sourcePreferences: mihon.domain.source.service.SourcePreferences,
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val authSupported = remember { context.isAuthenticationSupported() }
@@ -80,6 +82,20 @@ data object SettingsSecurityScreen : SearchableSettings {
                     },
                 ),
 
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.showHentaiSection,
+                    title = stringResource(MR.strings.pref_show_hentai_section),
+                    subtitle = stringResource(MR.strings.pref_show_hentai_section_summary),
+                    onValueChanged = { newValue ->
+                        if (newValue) {
+                            (context as FragmentActivity).authenticate(
+                                title = context.stringResource(MR.strings.pref_show_hentai_section),
+                            )
+                        } else {
+                            true
+                        }
+                    },
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = securityPreferences.hideNotificationContent,
                     title = stringResource(MR.strings.hide_notification_content),
