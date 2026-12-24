@@ -13,7 +13,7 @@ import mihon.domain.extension.model.ContentWarning
 class NsfwVisibilityMigration(
     private val sourcePreferences: SourcePreferences,
 ) : Migration {
-    override val version: Float = 35f
+    override val version: Float = 40f
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         val warningsPreference = sourcePreferences.enabledContentWarnings
