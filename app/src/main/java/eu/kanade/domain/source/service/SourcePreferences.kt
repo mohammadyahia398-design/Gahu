@@ -45,7 +45,12 @@ class SourcePreferences(
 
     val enabledContentWarnings: Preference<Set<ContentWarning>> = preferenceStore.getEnumSet(
         "enabled_content_warnings",
-        setOf(ContentWarning.SAFE, ContentWarning.MIXED, ContentWarning.NSFW),
+        setOf(ContentWarning.SAFE, ContentWarning.MIXED),
+    )
+
+    val showNsfwContent: Preference<Boolean> = preferenceStore.getBoolean(
+        "show_nsfw_content",
+        false,
     )
 
     val applyContentWarningsToInstalled: Preference<Boolean> = preferenceStore.getBoolean(
