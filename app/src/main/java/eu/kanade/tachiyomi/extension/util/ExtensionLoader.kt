@@ -205,7 +205,8 @@ internal object ExtensionLoader {
             extensionInfo = extensionPackage,
             trustExtension = context.appGraph.trustExtension,
             stores = context.appGraph.extensionStoreRepository.getAll(),
-            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get(),
+            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() +
+                if (sourcePreferences.showNsfwContent.get()) setOf(ContentWarning.NSFW) else emptySet(),
             applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get(),
         )
     }
