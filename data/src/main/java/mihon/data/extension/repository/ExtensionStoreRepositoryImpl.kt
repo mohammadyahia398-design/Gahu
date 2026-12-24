@@ -241,7 +241,6 @@ class ExtensionStoreRepositoryImpl(
     )
 }
 
-
 private const val DEFAULT_EXTENSION_STORE_URL =
     "https://github.com/keiyoushi/extensions/raw/repo/index.pb"
 private const val DEFAULT_EXTENSION_STORE_SIGNING_KEY =
