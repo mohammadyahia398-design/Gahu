@@ -2,10 +2,10 @@ package eu.kanade.domain.extension.interactor
 
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.extension.model.Extensions
-import mihon.domain.extension.model.ContentWarning
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import mihon.domain.extension.model.ContentWarning
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
