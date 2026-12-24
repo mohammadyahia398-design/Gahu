@@ -154,13 +154,12 @@ class LibraryViewModel(
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
-        searchQuery.debounce(0.25.seconds),
+        combine(searchQuery.debounce(0.25.seconds), hentaiOnly, ::Pair),
         getCategories.subscribe(),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-        hentaiOnly,
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences, showHentaiOnly ->
+    ) { (searchQuery, showHentaiOnly), categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
         val visibleFavorites = favorites.filter { it.isHentaiContent() == showHentaiOnly }
         val showSystemCategory = visibleFavorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = visibleFavorites
