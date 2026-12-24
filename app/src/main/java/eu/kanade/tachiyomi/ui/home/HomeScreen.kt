@@ -163,6 +163,11 @@ fun HomeScreen() {
         NavigationSuiteType.NavigationBar
     }
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
+    LaunchedEffect(showHentaiSection) {
+        if (!showHentaiSection && tabNavigator.current == TopLevelRoute.Hentai) {
+            tabNavigator.replaceAll(TopLevelRoute.Library)
+        }
+    }
     LaunchedEffect(navigationSuiteState, tabletUi) {
         if (tabletUi) navigationSuiteState.show()
     }
