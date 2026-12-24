@@ -200,12 +200,20 @@ class ExtensionsViewModel(
         currentDownloads.update { it - extension.pkgName }
     }
 
-    private suspend fun Flow<InstallStep>.collectToInstallUpdate(extension: Extension) =
+    private suspend fun Flow<InstallStep>.collectToInstallUpdate(extension: Extension) {
+        var failed = false
         this
-            .onEach { installStep -> addDownloadState(extension, installStep) }
-            .takeWhile { installStep -> installStep != InstallStep.Installed }
-            .onCompletion { removeDownloadState(extension) }
+            .onEach { installStep ->
+                addDownloadState(extension, installStep)
+                if (installStep == InstallStep.Error) failed = true
+            }
+            .takeWhile { installStep -> installStep != InstallStep.Installed && installStep != InstallStep.Error }
+            .onCompletion {
+                // Keep failures visible so the user can see that installation failed and retry.
+                if (!failed) removeDownloadState(extension)
+            }
             .collect()
+    }
 
     fun uninstallExtension(extension: Extension.Installed) {
         extensionManager.uninstallExtension(extension)

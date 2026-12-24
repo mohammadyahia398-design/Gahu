@@ -232,6 +232,7 @@
     <string name="ext_install">تثبيت</string>
     <string name="ext_pending">المُعلقة</string>
     <string name="ext_downloading">جارى التنزيل</string>
+    <string name="ext_install_failed">فشل التثبيت — اضغط لإعادة المحاولة</string>
     <string name="ext_installing">جاري التثبيت</string>
     <string name="ext_installed">تم التثبيت</string>
     <string name="ext_trust">الثقة</string>

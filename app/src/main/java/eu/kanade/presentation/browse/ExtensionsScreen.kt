@@ -428,8 +428,15 @@ private fun ExtensionItemMetadata(
                 InstallStep.Pending -> MR.strings.ext_pending
                 InstallStep.Downloading -> MR.strings.ext_downloading
                 InstallStep.Installing -> MR.strings.ext_installing
+                InstallStep.Error -> MR.strings.ext_install_failed
                 else -> null
-            }?.let { it to MaterialTheme.colorScheme.primary },
+            }?.let { resource ->
+                resource to if (installStep == InstallStep.Error) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            },
             when {
                 extension is Extension.NotLoaded ->
                     extension.reason.labelRes?.let { it to MaterialTheme.colorScheme.error }
