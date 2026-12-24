@@ -86,7 +86,7 @@ fun LibraryTab(hentaiOnly: Boolean = false) {
     Scaffold(
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
-                defaultTitle = stringResource(MR.strings.label_library),
+                defaultTitle = stringResource(if (hentaiOnly) MR.strings.label_hentai else MR.strings.label_library),
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
                 page = state.coercedActiveCategoryIndex,
             )
@@ -257,7 +257,7 @@ fun LibraryTab(hentaiOnly: Boolean = false) {
         viewModel.search(it.query)
     }
 
-    ResultEffect<Unit>(resultKey = TopLevelRoute.Library.reselectEventKey) {
+    ResultEffect<Unit>(resultKey = (if (hentaiOnly) TopLevelRoute.Hentai else TopLevelRoute.Library).reselectEventKey) {
         viewModel.showSettingsDialog()
     }
 }
