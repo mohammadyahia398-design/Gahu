@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
-import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
@@ -32,10 +31,9 @@ data object SettingsSecurityScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val securityPreferences = remember { context.appGraph.securityPreferences }
-        val sourcePreferences = remember { context.appGraph.sourcePreferences }
         val privacyPreferences = remember { context.appGraph.privacyPreferences }
         return buildList(2) {
-            add(getSecurityGroup(securityPreferences, sourcePreferences))
+            add(getSecurityGroup(securityPreferences))
             if (!telemetryIncluded) return@buildList
             add(getFirebaseGroup(privacyPreferences))
         }
@@ -44,7 +42,6 @@ data object SettingsSecurityScreen : SearchableSettings {
     @Composable
     private fun getSecurityGroup(
         securityPreferences: SecurityPreferences,
-        sourcePreferences: SourcePreferences,
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val authSupported = remember { context.isAuthenticationSupported() }
@@ -83,20 +80,6 @@ data object SettingsSecurityScreen : SearchableSettings {
                     },
                 ),
 
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = sourcePreferences.showHentaiSection,
-                    title = stringResource(MR.strings.pref_show_hentai_section),
-                    subtitle = stringResource(MR.strings.pref_show_hentai_section_summary),
-                    onValueChanged = { newValue ->
-                        if (newValue) {
-                            (context as FragmentActivity).authenticate(
-                                title = context.stringResource(MR.strings.pref_show_hentai_section),
-                            )
-                        } else {
-                            true
-                        }
-                    },
-                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = securityPreferences.hideNotificationContent,
                     title = stringResource(MR.strings.hide_notification_content),
