@@ -39,7 +39,6 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
-import eu.kanade.tachiyomi.ui.library.HentaiTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
@@ -77,18 +76,6 @@ sealed interface TopLevelRoute : NavKey {
             val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_library)
             return TabOptions(
                 title = stringResource(MR.strings.label_library),
-                icon = rememberAnimatedVectorPainter(image, isSelected),
-            )
-        }
-    }
-
-    @Serializable
-    data object Hentai : TopLevelRoute {
-        @Composable
-        override fun options(isSelected: Boolean): TabOptions {
-            val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_library)
-            return TabOptions(
-                title = stringResource(MR.strings.label_hentai),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
             )
         }
@@ -150,12 +137,6 @@ fun HomeScreen() {
     val tabNavigator = rememberNavigator(TopLevelRoute.Library)
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
-    val context = LocalContext.current
-    val showHentaiSection by produceState(
-        initialValue = context.appGraph.sourcePreferences.showHentaiSection.get(),
-    ) {
-        context.appGraph.sourcePreferences.showHentaiSection.changes().collectLatest { value = it }
-    }
     val tabletUi = isTabletUi()
     val navigationSuiteType = if (tabletUi) {
         NavigationSuiteType.NavigationRail
@@ -163,11 +144,6 @@ fun HomeScreen() {
         NavigationSuiteType.NavigationBar
     }
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
-    LaunchedEffect(showHentaiSection) {
-        if (!showHentaiSection && tabNavigator.current == TopLevelRoute.Hentai) {
-            tabNavigator.replaceAll(TopLevelRoute.Library)
-        }
-    }
     LaunchedEffect(navigationSuiteState, tabletUi) {
         if (tabletUi) navigationSuiteState.show()
     }
@@ -189,9 +165,7 @@ fun HomeScreen() {
         ),
         navigationItemVerticalArrangement = Arrangement.Center,
         navigationItems = {
-            (if (showHentaiSection) TABS + TopLevelRoute.Hentai else TABS).fastForEach {
-                NavigationSuiteItem(it, tabNavigator, navigationSuiteType)
-            }
+            TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
         },
     ) {
         val tabStateHolder = rememberSaveableStateHolder()
@@ -210,10 +184,6 @@ fun HomeScreen() {
             entryProvider = entryProvider {
                 entry<TopLevelRoute.Library> {
                     LibraryTab()
-                }
-
-                entry<TopLevelRoute.Hentai> {
-                    HentaiTab()
                 }
 
                 entry<TopLevelRoute.Updates> {
