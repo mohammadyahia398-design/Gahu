@@ -16,7 +16,11 @@ object LocaleHelper {
      * Sorts by display name, except keeps the "all" (displayed as "Multi") locale at the top.
      */
     val comparator = { a: String, b: String ->
-        if (a == "all") {
+        if (a == "ar") {
+            -1
+        } else if (b == "ar") {
+            1
+        } else if (a == "all") {
             -1
         } else if (b == "all") {
             1
@@ -82,6 +86,6 @@ object LocaleHelper {
      * Return the default languages enabled for the sources.
      */
     fun getDefaultEnabledLanguages(): Set<String> {
-        return setOf("all", "en", Locale.getDefault().language)
+        return setOf("ar", "all", "en", Locale.getDefault().language)
     }
 }
