@@ -159,7 +159,7 @@ class LibraryViewModel(
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
     ) { (searchQuery, showHentaiOnly), categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
-        val visibleFavorites = favorites.filter { it.isHentaiContent() == showHentaiOnly }
+        val visibleFavorites = favorites.filter { it.libraryManga.manga.isHentaiContent() == showHentaiOnly }
         val showSystemCategory = visibleFavorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = visibleFavorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
