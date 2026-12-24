@@ -54,7 +54,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 
 @Composable
-fun LibraryTab() {
+fun LibraryTab(hentaiOnly: Boolean = false) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val resultBus = LocalResultEventBus.current
@@ -62,6 +62,9 @@ fun LibraryTab() {
     val haptic = LocalHapticFeedback.current
 
     val viewModel = metroViewModel<LibraryViewModel>()
+    LaunchedEffect(viewModel, hentaiOnly) {
+        viewModel.setHentaiOnly(hentaiOnly)
+    }
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
