@@ -378,9 +378,11 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
         }
 
-        // Gahu's content policy is SAFE-only. Unknown, mixed and adult ratings fail closed.
-        if (contentWarning != ContentWarning.SAFE) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning is blocked by the SAFE-only policy" }
+        // Apply the selected content policy to installed extensions unless the user opted out of it.
+        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
+            logcat(LogPriority.WARN) {
+                "Extension $pkgName with $contentWarning is hidden by the selected content-warning settings"
+            }
             return notLoaded(Extension.NotLoaded.Reason.Filtered, libVersion)
         }
 
