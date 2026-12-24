@@ -42,11 +42,11 @@ class GetExtensionsByType(
             val available = _available
                 .filter { extension ->
                     installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
-                        if (extension.contentWarning == ContentWarning.NSFW) {
-                            showNsfwContent
-                        } else {
-                            extension.contentWarning in enabledContentWarnings
-                        }
+                        (
+                            (extension.contentWarning == ContentWarning.NSFW && showNsfwContent) ||
+                                (extension.contentWarning != ContentWarning.NSFW &&
+                                    extension.contentWarning in enabledContentWarnings)
+                            )
                 }
                 .flatMap { ext ->
                     ext.sources.filter { it.lang in enabledLanguages }
