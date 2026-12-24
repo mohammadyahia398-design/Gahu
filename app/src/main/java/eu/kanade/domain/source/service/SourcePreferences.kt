@@ -53,6 +53,11 @@ class SourcePreferences(
         false,
     )
 
+    val showHentaiSection: Preference<Boolean> = preferenceStore.getBoolean(
+        "show_hentai_section",
+        false,
+    )
+
     val applyContentWarningsToInstalled: Preference<Boolean> = preferenceStore.getBoolean(
         "apply_content_warnings_to_installed",
         true,
