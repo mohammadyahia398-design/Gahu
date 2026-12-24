@@ -103,16 +103,25 @@ class ExtensionManager(
             merge(
                 trustExtension.changes(),
                 preferences.enabledContentWarnings.changes().distinctUntilChanged().drop(1).map {},
+                preferences.showNsfwContent.changes().distinctUntilChanged().drop(1).map {},
                 preferences.applyContentWarningsToInstalled.changes().distinctUntilChanged().drop(1).map {},
             )
-                .collectLatest { loadExtensions() }
+                .collectLatest {
+                    loadExtensions()
+                    findAvailableExtensions()
+                }
         }
 
         // Extensions are only reloaded when the set of signing keys changes, which misses a store being
         // removed while another with the same key stays, or a store being renamed
         scope.launch(Dispatchers.IO) {
             initialized.await()
-            extensionStoreRepository.getAllAsFlow().collect(::assignStores)
+            extensionStoreRepository.getAllAsFlow().collect { currentStores ->
+                assignStores(currentStores)
+                if (currentStores.isNotEmpty()) {
+                    findAvailableExtensions()
+                }
+            }
         }
     }
 
@@ -222,9 +231,17 @@ class ExtensionManager(
     }
 
     private suspend fun fetchExtensions(): List<Extension.Available> {
+        val enabledWarnings = preferences.enabledContentWarnings.get()
+        val showNsfw = preferences.showNsfwContent.get()
+
         return extensionStoreRepository.fetchExtensions()
-            .filter {
-                it.libVersion in ExtensionLoader.SUPPORTED_LIB_VERSIONS && it.contentWarning == ContentWarning.SAFE
+            .filter { extension ->
+                extension.libVersion in ExtensionLoader.SUPPORTED_LIB_VERSIONS &&
+                    when (extension.contentWarning) {
+                        ContentWarning.SAFE -> ContentWarning.SAFE in enabledWarnings
+                        ContentWarning.MIXED -> ContentWarning.MIXED in enabledWarnings
+                        ContentWarning.NSFW -> showNsfw
+                    }
             }
     }
 
