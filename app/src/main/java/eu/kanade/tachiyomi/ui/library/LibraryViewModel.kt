@@ -16,6 +16,7 @@ import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.util.isHentaiContent
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
@@ -214,13 +215,6 @@ class LibraryViewModel(
         )
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
-
-    private fun LibraryItem.isHentaiContent(): Boolean = libraryManga.manga.genre.orEmpty().any { rawTag ->
-        rawTag.split(',', '/', '|', ';').any { part ->
-            val tag = part.trim().lowercase().replace(Regex("[^a-z0-9+]"), "")
-            tag in HENTAI_CONTENT_TAGS
-        }
-    }
 
     private data class DisplayPreferences(
         val showCategoryTabs: Boolean,
