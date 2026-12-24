@@ -70,16 +70,7 @@ data object SettingsBrowseScreen : SearchableSettings {
                                 .takeUnless { it.isBlank() }
                                 ?: stringResource(MR.strings.none)
                         },
-                        onValueChanged = { newValue ->
-                            val added = newValue - sourcePreferences.enabledContentWarnings.get()
-                            if (added.any { it != ContentWarning.SAFE }) {
-                                (context as FragmentActivity).authenticate(
-                                    title = context.stringResource(MR.strings.pref_allowed_content_warnings),
-                                )
-                            } else {
-                                true
-                            }
-                        },
+                        onValueChanged = { true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.showNsfwContent,
