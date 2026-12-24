@@ -26,7 +26,6 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
-import eu.kanade.tachiyomi.util.isHentaiContent
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,12 +106,6 @@ class LibraryViewModel(
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
 
-    private val hentaiOnly = MutableStateFlow(false)
-
-    fun setHentaiOnly(value: Boolean) {
-        hentaiOnly.value = value
-    }
-
     private val dialog = MutableStateFlow<Dialog?>(null)
 
     private val activeCategoryIndex = MutableStateFlow(libraryPreferences.lastUsedCategory.get())
@@ -153,15 +146,14 @@ class LibraryViewModel(
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
-        combine(searchQuery.debounce(0.25.seconds), hentaiOnly, ::Pair),
+        searchQuery.debounce(0.25.seconds),
         getCategories.subscribe(),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { (searchQuery, showHentaiOnly), categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
-        val visibleFavorites = favorites.filter { it.libraryManga.manga.isHentaiContent() == showHentaiOnly }
-        val showSystemCategory = visibleFavorites.any { it.libraryManga.categories.contains(0) }
-        val filteredFavorites = visibleFavorites
+    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+        val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
+        val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
@@ -861,5 +853,3 @@ class LibraryViewModel(
         }
     }
 }
-
-private val HENTAI_CONTENT_TAGS = setOf("hentai", "adult", "18+", "18plus")
