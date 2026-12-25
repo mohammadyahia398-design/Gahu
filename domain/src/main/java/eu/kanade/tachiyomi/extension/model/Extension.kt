@@ -9,6 +9,8 @@ sealed interface Extension {
 
     val name: String
     val pkgName: String
+    /** Actual package name of the APK; UI listings may use a source-specific display key. */
+    val installPkgName: String get() = pkgName
     val versionName: String
     val versionCode: Long
     val libVersion: Double?
@@ -52,6 +54,7 @@ sealed interface Extension {
     data class Available(
         override val name: String,
         override val pkgName: String,
+        override val installPkgName: String = pkgName,
         override val versionName: String,
         override val versionCode: Long,
         override val libVersion: Double,
