@@ -75,14 +75,15 @@ class ExtensionInstaller(
         if (!isContentWarningAllowed) {
             return flowOf(InstallStep.Error)
         }
-        val downloadId = extension.pkgName.hashCode().toLong()
-        cancelInstall(extension.pkgName)
+        val packageName = extension.installPkgName
+        val downloadId = packageName.hashCode().toLong()
+        cancelInstall(packageName)
 
         val step = MutableStateFlow<InstallStep>(InstallStep.Pending)
         activeSteps[downloadId] = step
 
         val job = scope.launch {
-            val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
+            val tmpFile = File(context.cacheDir, "extension_$packageName.apk")
             var handedOffToInstaller = false
             try {
                 step.value = InstallStep.Downloading
@@ -108,7 +109,7 @@ class ExtensionInstaller(
                 // The store's index names the apk, but nothing ties what's served there to the store's key
                 val packageInfo = ExtensionLoader.getArchivePackageInfo(context, tmpFile)
                     ?.takeIf {
-                        it.packageName == extension.pkgName &&
+                        it.packageName == packageName &&
                             extension.store.signingKey in ExtensionLoader.getSignatures(it).orEmpty()
                     }
                 if (packageInfo == null) {
@@ -129,11 +130,11 @@ class ExtensionInstaller(
             }
         }
 
-        activeJobs[extension.pkgName] = job
+        activeJobs[packageName] = job
 
         return step.asStateFlow()
             .onCompletion {
-                activeJobs.remove(extension.pkgName)
+                activeJobs.remove(packageName)
                 activeSteps.remove(downloadId)
                 job.cancel()
             }
