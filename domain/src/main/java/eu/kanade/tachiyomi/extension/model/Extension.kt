@@ -9,8 +9,11 @@ sealed interface Extension {
 
     val name: String
     val pkgName: String
+
     /** Actual package name of the APK; UI listings may use a source-specific display key. */
-    val installPkgName: String get() = pkgName
+    val installPkgName: String
+        get() = pkgName
+
     val versionName: String
     val versionCode: Long
     val libVersion: Double?
