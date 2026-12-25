@@ -54,7 +54,6 @@ sealed interface Extension {
     data class Available(
         override val name: String,
         override val pkgName: String,
-        override val installPkgName: String = pkgName,
         override val versionName: String,
         override val versionCode: Long,
         override val libVersion: Double,
@@ -64,6 +63,8 @@ sealed interface Extension {
         val apkUrl: String,
         val iconUrl: String,
         val store: ExtensionStore,
+        // Keep this last to preserve existing positional constructor calls.
+        override val installPkgName: String = pkgName,
     ) : Extension {
 
         data class Source(
