@@ -83,7 +83,7 @@ class ExtensionInstaller(
         activeSteps[downloadId] = step
 
         val job = scope.launch {
-            val tmpFile = File(context.cacheDir, "extension_${packageName}.apk")
+            val tmpFile = File(context.cacheDir, "extension_$packageName.apk")
             var handedOffToInstaller = false
             try {
                 step.value = InstallStep.Downloading
