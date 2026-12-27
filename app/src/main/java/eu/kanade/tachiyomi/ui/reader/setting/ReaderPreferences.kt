@@ -79,7 +79,7 @@ class ReaderPreferences(
         true,
     )
 
-    val imageScaleType: Preference<Int> = preferenceStore.getInt("pref_image_scale_type_key", 3)
+    val imageScaleType: Preference<Int> = preferenceStore.getInt("pref_image_scale_type_key_v2", 3)
 
     val zoomStart: Preference<Int> = preferenceStore.getInt("pref_zoom_start_key", 1)
 
