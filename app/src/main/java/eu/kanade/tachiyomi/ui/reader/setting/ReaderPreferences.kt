@@ -65,7 +65,7 @@ class ReaderPreferences(
     val keepScreenOn: Preference<Boolean> = preferenceStore.getBoolean("pref_keep_screen_on_key", false)
 
     val defaultReadingMode: Preference<Int> = preferenceStore.getInt(
-        "pref_default_reading_mode_key",
+        "pref_default_reading_mode_key_v2",
         ReadingMode.WEBTOON.flagValue,
     )
 
