@@ -13,7 +13,7 @@ class DownloadPreferences(
 ) {
 
     val downloadOnlyOverWifi: Preference<Boolean> = preferenceStore.getBoolean(
-        "pref_download_only_over_wifi_key",
+        "pref_download_only_over_wifi_key_v2",
         false,
     )
 
