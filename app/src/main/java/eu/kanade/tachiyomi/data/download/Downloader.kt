@@ -237,7 +237,7 @@ class Downloader(
                             .filter { it.status.value <= Download.State.DOWNLOADING.value }
                             .groupBy { it.source }
                             .toList()
-                            .take(sourceLimit)
+                            .take(sourceLimit.coerceAtLeast(1))
                             .map { (_, downloads) -> downloads.first() }
                         emit(activeDownloads to pageLimit)
 
@@ -299,7 +299,7 @@ class Downloader(
         owner: Job,
         pageLimit: Int,
     ) = launch(Dispatchers.IO) {
-        val slots = Semaphore(pageLimit)
+        val slots = Semaphore(pageLimit.coerceAtLeast(1))
         while (true) {
             // A canceled job can mark a chapter as downloading after it's been reset, so that counts as waiting too
             val download = queueState
@@ -559,8 +559,12 @@ class Downloader(
      * @param tmpDir the temporary directory of the download.
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile) {
-        // If the image URL is empty, do nothing
-        if (page.imageUrl == null) {
+        // A page without a usable image URL must fail visibly instead of being silently skipped.
+        if (page.imageUrl.isNullOrBlank()) {
+            val error = IOException("The source did not provide an image URL for page ${page.number + 1}")
+            page.progress = 0
+            page.status = Page.State.Error(error)
+            notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
             return
         }
 
