@@ -65,8 +65,8 @@ class ReaderPreferences(
     val keepScreenOn: Preference<Boolean> = preferenceStore.getBoolean("pref_keep_screen_on_key", false)
 
     val defaultReadingMode: Preference<Int> = preferenceStore.getInt(
-        "pref_default_reading_mode_key",
-        ReadingMode.RIGHT_TO_LEFT.flagValue,
+        "pref_default_reading_mode_key_v2",
+        ReadingMode.WEBTOON.flagValue,
     )
 
     val defaultOrientationType: Preference<Int> = preferenceStore.getInt(
@@ -79,7 +79,7 @@ class ReaderPreferences(
         true,
     )
 
-    val imageScaleType: Preference<Int> = preferenceStore.getInt("pref_image_scale_type_key", 1)
+    val imageScaleType: Preference<Int> = preferenceStore.getInt("pref_image_scale_type_key_v2", 3)
 
     val zoomStart: Preference<Int> = preferenceStore.getInt("pref_zoom_start_key", 1)
 
