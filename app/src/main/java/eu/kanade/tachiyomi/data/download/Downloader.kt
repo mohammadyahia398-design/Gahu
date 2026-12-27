@@ -49,6 +49,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
@@ -470,10 +471,16 @@ class Downloader(
         }
 
         try {
+            // Mark the chapter as active before making the source's first network request.
+            // Otherwise a stalled page-list request looks like a download that never starts.
+            download.status = Download.State.DOWNLOADING
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
-                // Otherwise, pull page list from network and add them to download object
-                val pages = download.source.getPageList(download.chapter.toSChapter())
+                // Bound the first source request so one unresponsive source cannot hold its queue forever.
+                val pages = withTimeoutOrNull(60.seconds) {
+                    download.source.getPageList(download.chapter.toSChapter())
+                } ?: throw IOException("Timed out while loading the chapter page list")
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -483,8 +490,6 @@ class Downloader(
                 download.pages = reIndexedPages
                 reIndexedPages
             }
-
-            download.status = Download.State.DOWNLOADING
 
             // Start downloading images, consider we can have downloaded images already
             coroutineScope {
