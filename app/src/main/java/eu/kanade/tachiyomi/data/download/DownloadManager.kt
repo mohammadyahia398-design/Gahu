@@ -63,8 +63,8 @@ class DownloadManager(
      * Starts the download worker, which runs the downloader.
      */
     fun startDownloads() {
-        if (downloadPreferences.downloadsPaused.get() || downloader.isRunning) return
-
+        if (downloader.isRunning) return
+        downloadPreferences.downloadsPaused.set(false)
         DownloadWorker.start(context)
     }
 
@@ -147,8 +147,8 @@ class DownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        if (downloader.queueChapters(manga, chapters, autoStart)) {
-            startDownloads()
+        if (downloader.queueChapters(manga, chapters, autoStart) && !downloadPreferences.downloadsPaused.get()) {
+            DownloadWorker.start(context)
         }
     }
 
