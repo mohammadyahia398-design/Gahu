@@ -791,7 +791,6 @@ class Downloader(
         }
     }
 
-
     /**
      * Copies the image from cache to file in tmpDir, or returns null when it isn't cached.
      *

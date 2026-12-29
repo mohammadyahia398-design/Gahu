@@ -25,4 +25,3 @@ internal object DownloadRetryPolicy {
     fun shouldRefreshPageList(statusCode: Int?, alreadyRefreshed: Boolean): Boolean =
         !alreadyRefreshed && (statusCode == 401 || statusCode == 403)
 }
-
