@@ -15,6 +15,7 @@ import rx.Observable
 import rx.Producer
 import rx.Subscription
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.resumeWithException
@@ -125,6 +126,7 @@ fun OkHttpClient.newCachelessCallWithProgress(
 ): Call {
     val progressClient = newBuilder()
         .cache(null)
+        .callTimeout(10, TimeUnit.MINUTES)
         .addNetworkInterceptor { chain ->
             val request = chain.request()
                 .newBuilder()
