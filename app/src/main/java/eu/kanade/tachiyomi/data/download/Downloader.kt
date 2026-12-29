@@ -105,6 +105,8 @@ class Downloader(
     @Volatile
     private var downloaderJob: Job? = null
 
+    private val restoreComplete = CompletableDeferred<Unit>()
+
     /**
      * Whether the downloader is running.
      */
@@ -119,7 +121,16 @@ class Downloader(
 
     init {
         scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
-            addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            try {
+                val restored = withContext(Dispatchers.IO) { store.restore() }
+                store.replaceAll(restored)
+                addAllToQueue(restored, persist = false)
+                if (restored.isNotEmpty() && !downloadPreferences.downloadsPaused.get()) {
+                    DownloadWorker.start(context)
+                }
+            } finally {
+                restoreComplete.complete(Unit)
+            }
         }
     }
 
@@ -129,7 +140,10 @@ class Downloader(
      *
      * @return true if the downloader is started, false otherwise.
      */
-    suspend fun start(): Boolean = lock.withLock { startLocked() }
+    suspend fun start(): Boolean {
+        restoreComplete.await()
+        return lock.withLock { startLocked() }
+    }
 
     /**
      * Stops the downloader.
@@ -150,6 +164,7 @@ class Downloader(
      * Pauses and stops the downloader, keeping the queue for a later start
      */
     suspend fun pause() = lock.withLock {
+        downloadPreferences.downloadsPaused.set(true)
         pauseLocked()
         stopLocked()
     }
@@ -165,7 +180,7 @@ class Downloader(
     }
 
     private fun startLocked(): Boolean {
-        if (isRunning || queueState.value.isEmpty()) {
+        if (downloadPreferences.downloadsPaused.get() || isRunning || queueState.value.isEmpty()) {
             return false
         }
 
@@ -357,27 +372,41 @@ class Downloader(
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
         val wasEmpty = queueState.value.isEmpty()
+        val requestedChapterIds = chapters.mapTo(HashSet()) { it.id }
         val chaptersToQueue = withContext(Dispatchers.IO) {
             val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
             chapters
-                // Filter out those already downloaded.
                 .filter { it.id !in downloadedChapterIds }
                 .asSequence()
-                // Add chapters to queue from the start.
                 .sortedByDescending { it.sourceOrder }
-                // Filter out those already enqueued.
                 .filter { it.id !in queuedChapterIds }
-                // Create a download for each one.
                 .map { Download(source, manga, it) }
                 .toList()
         }
 
         if (chaptersToQueue.isNotEmpty()) {
             addAllToQueue(chaptersToQueue)
+        }
 
-            // Start downloader if needed
-            if (autoStart && wasEmpty) {
+        if (autoStart) {
+            downloadPreferences.downloadsPaused.set(false)
+
+            // A manually requested failed chapter must be eligible again, even while the engine is running.
+            editQueue {
+                _queueState.update { queue ->
+                    queue.onEach { download ->
+                        if (
+                            download.chapter.id in requestedChapterIds &&
+                            download.status == Download.State.ERROR
+                        ) {
+                            download.status = Download.State.QUEUE
+                        }
+                    }
+                }
+            }
+
+            if (wasEmpty && chaptersToQueue.isNotEmpty()) {
                 val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
                 val maxDownloadsFromSource = queueState.value
                     .groupBy { it.source }
@@ -397,8 +426,10 @@ class Downloader(
                         NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
                     )
                 }
-                return true
             }
+
+            return chaptersToQueue.isNotEmpty() ||
+                queueState.value.any { it.chapter.id in requestedChapterIds }
         }
         return false
     }
@@ -747,7 +778,7 @@ class Downloader(
         return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
     }
 
-    private fun addAllToQueue(downloads: List<Download>) {
+    private fun addAllToQueue(downloads: List<Download>, persist: Boolean = true) {
         _queueState.update { queue ->
             // Callers filter off the queue's thread, so a chapter may have been queued in the meantime
             val queuedChapterIds = queue.mapTo(HashSet()) { it.chapter.id }
@@ -755,7 +786,7 @@ class Downloader(
             toAdd.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(toAdd)
+            if (persist) store.addAll(toAdd)
             queue + toAdd
         }
     }
@@ -821,8 +852,7 @@ class Downloader(
                 }
             }
             downloads.forEach { it.status = Download.State.QUEUE }
-            store.clear()
-            store.addAll(downloads)
+            store.replaceAll(downloads)
             downloads
         }
     }
