@@ -25,9 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -67,7 +65,6 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -1000,7 +997,10 @@ class Downloader(
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
-            downloads.forEach { it.status = Download.State.QUEUE }
+            downloads.forEach {
+                if (it.status == Download.State.ERROR) downloadsNeedingPageRefresh.add(it)
+                it.status = Download.State.QUEUE
+            }
             store.replaceAll(downloads)
             downloads
         }
@@ -1031,6 +1031,8 @@ class Downloader(
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
 }
+
+private class PageListChangedException(val clearTemporaryDirectory: Boolean) : Exception()
 
 // Arbitrary minimum required space to start a download: 200 MB
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024
