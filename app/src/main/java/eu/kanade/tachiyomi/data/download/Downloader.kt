@@ -107,6 +107,7 @@ class Downloader(
     private val restoreComplete = CompletableDeferred<Unit>()
     private val pageListRefreshMutex = Mutex()
     private val refreshedPageIndexes = ConcurrentHashMap<Download, MutableSet<Int>>()
+    private val downloadsNeedingPageRefresh = ConcurrentHashMap.newKeySet<Download>()
 
     /**
      * Whether the downloader is running.
@@ -195,7 +196,10 @@ class Downloader(
         }
 
         val pending = queueState.value.filter { it.status != Download.State.DOWNLOADED }
-        pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
+        pending.forEach {
+            if (it.status == Download.State.ERROR) downloadsNeedingPageRefresh.add(it)
+            if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE
+        }
 
         isPaused = false
 
@@ -358,6 +362,7 @@ class Downloader(
             stopIfCurrent(owner)
         } finally {
             refreshedPageIndexes.remove(download)
+            downloadsNeedingPageRefresh.remove(download)
             // Also when the chapter fails before its pages, so the source moves on to the next one
             pagesStarted.complete(Unit)
         }
@@ -412,6 +417,7 @@ class Downloader(
                                 download.chapter.id in requestedChapterIds &&
                                 download.status == Download.State.ERROR
                             ) {
+                                downloadsNeedingPageRefresh.add(download)
                                 download.status = Download.State.QUEUE
                             }
                         }
@@ -491,6 +497,10 @@ class Downloader(
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
         try {
+            if (downloadsNeedingPageRefresh.remove(download)) {
+                refreshPageListForRetry(download, tmpDir)
+            }
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
@@ -625,6 +635,46 @@ class Downloader(
             }
         }
     }
+
+    private suspend fun refreshPageListForRetry(download: Download, tmpDir: UniFile) =
+        pageListRefreshMutex.withLock {
+            val currentPages = download.pages ?: return@withLock
+            val refreshedPages = retryDownloadRequest {
+                download.source.getPageList(download.chapter.toSChapter())
+            }.mapIndexed { index, refreshed ->
+                Page(index, refreshed.url, refreshed.imageUrl, refreshed.uri)
+            }
+            if (refreshedPages.isEmpty()) {
+                throw IOException(context.stringResource(MR.strings.page_list_empty_error))
+            }
+
+            if (refreshedPages.size != currentPages.size) {
+                tmpDir.listFiles().orEmpty().forEach { it.delete() }
+                download.pages = refreshedPages
+                throw PageListChangedException(clearTemporaryDirectory = true)
+            }
+
+            var linksChanged = false
+            val updatedPages = currentPages.mapIndexed { index, oldPage ->
+                val newPage = refreshedPages[index]
+                if (oldPage.url != newPage.url || oldPage.imageUrl != newPage.imageUrl) {
+                    linksChanged = true
+                    val digitCount = currentPages.size.toString().length.coerceAtLeast(3)
+                    val filename = "%0${digitCount}d".format(Locale.ENGLISH, index + 1)
+                    tmpDir.listFiles().orEmpty()
+                        .filter { file ->
+                            val name = file.name.orEmpty()
+                            name.startsWith("$filename.") || name.startsWith("${filename}__001.")
+                        }
+                        .forEach { it.delete() }
+                    newPage
+                } else {
+                    oldPage
+                }
+            }
+            download.pages = updatedPages
+            if (linksChanged) throw PageListChangedException(clearTemporaryDirectory = false)
+        }
 
     private suspend fun refreshPageList(download: Download, failedPage: Page, tmpDir: UniFile): Page? =
         pageListRefreshMutex.withLock {
