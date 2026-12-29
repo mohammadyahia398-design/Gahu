@@ -64,8 +64,19 @@ class DownloadManager(
      */
     fun startDownloads() {
         if (downloader.isRunning) return
-
+        downloadPreferences.downloadsPaused.set(false)
         DownloadWorker.start(context)
+    }
+
+    fun startDownloadsAutomatically() {
+        if (downloadPreferences.downloadsPaused.get() || downloader.isRunning) return
+        DownloadWorker.start(context)
+    }
+
+    /** Resumes a manually paused queue. */
+    fun resumeDownloads() {
+        downloadPreferences.downloadsPaused.set(false)
+        startDownloads()
     }
 
     /**
@@ -101,6 +112,7 @@ class DownloadManager(
     }
 
     suspend fun startDownloadNow(chapterId: Long) {
+        downloadPreferences.downloadsPaused.set(false)
         // If not in queue try to start a new download
         val toAdd = getQueuedDownloadOrNull(chapterId) ?: downloadFromChapterId(chapterId) ?: return
         downloader.updateQueue { queue ->
@@ -140,8 +152,19 @@ class DownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        if (downloader.queueChapters(manga, chapters, autoStart)) {
-            startDownloads()
+        if (
+            downloader.queueChapters(manga, chapters, autoStart) &&
+            !downloadPreferences.downloadsPaused.get() &&
+            !downloader.isRunning
+        ) {
+            DownloadWorker.start(context)
+        }
+    }
+
+    suspend fun downloadChaptersManually(manga: Manga, chapters: List<Chapter>) {
+        if (downloader.queueChaptersManually(manga, chapters)) {
+            downloadPreferences.downloadsPaused.set(false)
+            if (!downloader.isRunning) DownloadWorker.start(context)
         }
     }
 
@@ -156,7 +179,7 @@ class DownloadManager(
             val chapterIds = downloads.mapTo(HashSet()) { it.chapter.id }
             downloads + queue.filter { it.chapter.id !in chapterIds }
         }
-        startDownloads()
+        startDownloadsAutomatically()
     }
 
     /**

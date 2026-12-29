@@ -36,9 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -66,9 +64,9 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -105,6 +103,11 @@ class Downloader(
     @Volatile
     private var downloaderJob: Job? = null
 
+    private val restoreComplete = CompletableDeferred<Unit>()
+    private val pageListRefreshMutex = Mutex()
+    private val refreshedPageIndexes = ConcurrentHashMap<Download, MutableSet<Int>>()
+    private val downloadsNeedingPageRefresh = ConcurrentHashMap.newKeySet<Download>()
+
     /**
      * Whether the downloader is running.
      */
@@ -119,7 +122,16 @@ class Downloader(
 
     init {
         scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
-            addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            try {
+                val restored = withContext(Dispatchers.IO) { store.restore() }
+                store.replaceAll(restored)
+                addAllToQueue(restored, persist = false)
+                if (restored.isNotEmpty() && !downloadPreferences.downloadsPaused.get()) {
+                    DownloadWorker.start(context)
+                }
+            } finally {
+                restoreComplete.complete(Unit)
+            }
         }
     }
 
@@ -129,7 +141,10 @@ class Downloader(
      *
      * @return true if the downloader is started, false otherwise.
      */
-    suspend fun start(): Boolean = lock.withLock { startLocked() }
+    suspend fun start(): Boolean {
+        restoreComplete.await()
+        return lock.withLock { startLocked() }
+    }
 
     /**
      * Stops the downloader.
@@ -146,10 +161,20 @@ class Downloader(
         if (downloaderJob === owner && owner.isActive) stopLocked()
     }
 
+    /** Returns in-flight chapters to the queue without recording a manual pause. */
+    suspend fun suspendForNetwork() = lock.withLock {
+        cancelDownloaderJob()
+        queueState.value
+            .filter { it.status == Download.State.DOWNLOADING }
+            .forEach { it.status = Download.State.QUEUE }
+        isPaused = false
+    }
+
     /**
      * Pauses and stops the downloader, keeping the queue for a later start
      */
     suspend fun pause() = lock.withLock {
+        downloadPreferences.downloadsPaused.set(true)
         pauseLocked()
         stopLocked()
     }
@@ -165,12 +190,15 @@ class Downloader(
     }
 
     private fun startLocked(): Boolean {
-        if (isRunning || queueState.value.isEmpty()) {
+        if (downloadPreferences.downloadsPaused.get() || isRunning || queueState.value.isEmpty()) {
             return false
         }
 
         val pending = queueState.value.filter { it.status != Download.State.DOWNLOADED }
-        pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
+        pending.forEach {
+            if (it.status == Download.State.ERROR) downloadsNeedingPageRefresh.add(it)
+            if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE
+        }
 
         isPaused = false
 
@@ -332,6 +360,8 @@ class Downloader(
             notifier.onError(e.message)
             stopIfCurrent(owner)
         } finally {
+            refreshedPageIndexes.remove(download)
+            downloadsNeedingPageRefresh.remove(download)
             // Also when the chapter fails before its pages, so the source moves on to the next one
             pagesStarted.complete(Unit)
         }
@@ -352,32 +382,60 @@ class Downloader(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      * @return true if the downloader should be started.
      */
-    suspend fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): Boolean {
+    suspend fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): Boolean =
+        queueChaptersInternal(manga, chapters, autoStart, retryErrors = false)
+
+    suspend fun queueChaptersManually(manga: Manga, chapters: List<Chapter>): Boolean =
+        queueChaptersInternal(manga, chapters, autoStart = true, retryErrors = true)
+
+    private suspend fun queueChaptersInternal(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean,
+        retryErrors: Boolean,
+    ): Boolean {
         if (chapters.isEmpty()) return false
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
         val wasEmpty = queueState.value.isEmpty()
+        val requestedChapterIds = chapters.mapTo(HashSet()) { it.id }
         val chaptersToQueue = withContext(Dispatchers.IO) {
             val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
             chapters
-                // Filter out those already downloaded.
                 .filter { it.id !in downloadedChapterIds }
                 .asSequence()
-                // Add chapters to queue from the start.
                 .sortedByDescending { it.sourceOrder }
-                // Filter out those already enqueued.
                 .filter { it.id !in queuedChapterIds }
-                // Create a download for each one.
                 .map { Download(source, manga, it) }
                 .toList()
         }
 
         if (chaptersToQueue.isNotEmpty()) {
             addAllToQueue(chaptersToQueue)
+        }
 
-            // Start downloader if needed
-            if (autoStart && wasEmpty) {
+        if (autoStart) {
+            val hasRequestedErrors = retryErrors && queueState.value.any {
+                it.chapter.id in requestedChapterIds && it.status == Download.State.ERROR
+            }
+            if (hasRequestedErrors) {
+                editQueue {
+                    _queueState.update { queue ->
+                        queue.onEach { download ->
+                            if (
+                                download.chapter.id in requestedChapterIds &&
+                                download.status == Download.State.ERROR
+                            ) {
+                                downloadsNeedingPageRefresh.add(download)
+                                download.status = Download.State.QUEUE
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (wasEmpty && chaptersToQueue.isNotEmpty()) {
                 val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
                 val maxDownloadsFromSource = queueState.value
                     .groupBy { it.source }
@@ -397,8 +455,12 @@ class Downloader(
                         NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
                     )
                 }
-                return true
             }
+
+            return chaptersToQueue.isNotEmpty() ||
+                queueState.value.any {
+                    it.chapter.id in requestedChapterIds && it.status != Download.State.ERROR
+                }
         }
         return false
     }
@@ -447,10 +509,14 @@ class Downloader(
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
         try {
+            if (downloadsNeedingPageRefresh.remove(download)) {
+                refreshPageListForRetry(download, tmpDir)
+            }
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
-                val pages = download.source.getPageList(download.chapter.toSChapter())
+                val pages = retryDownloadRequest { download.source.getPageList(download.chapter.toSChapter()) }
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -469,16 +535,6 @@ class Downloader(
                     slots.acquire()
                     // Released on completion, since a page canceled before it starts never runs its body
                     launch(Dispatchers.IO) {
-                        // Fetch image URL if necessary
-                        if (page.imageUrl.isNullOrEmpty()) {
-                            page.status = Page.State.LoadPage
-                            try {
-                                page.imageUrl = download.source.getImageUrl(page)
-                            } catch (e: Throwable) {
-                                page.status = Page.State.Error(e)
-                            }
-                        }
-
                         getOrDownloadImage(page, download, tmpDir)
                         notifier.onProgressChange(download)
                     }.invokeOnCompletion { slots.release() }
@@ -511,9 +567,11 @@ class Downloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = Download.State.DOWNLOADED
+        } catch (error: PageListChangedException) {
+            if (error.clearTemporaryDirectory) tmpDir.delete()
+            downloadChapter(download, slots, pagesStarted)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
             download.status = Download.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
@@ -528,86 +586,209 @@ class Downloader(
      * @param tmpDir the temporary directory of the download.
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile) {
-        // If the image URL is empty, do nothing
-        if (page.imageUrl == null) {
-            return
-        }
-
+        var currentPage = page
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
 
-        // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
-        }
+        while (true) {
+            try {
+                if (currentPage.imageUrl.isNullOrEmpty()) {
+                    currentPage.status = Page.State.LoadPage
+                    currentPage.imageUrl = retryDownloadRequest {
+                        download.source.getImageUrl(currentPage)
+                    }
+                }
 
-        try {
-            // If the image is already downloaded, do nothing. Otherwise download from network
-            val file = when {
-                imageFile != null -> imageFile
-                else -> copyImageFromCache(page.imageUrl!!, tmpDir, filename)
-                    ?: downloadImage(page, download.source, tmpDir, filename)
+                val imageUrl = currentPage.imageUrl ?: return
+                val imageFile = tmpDir.listFiles()?.firstOrNull {
+                    isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
+                }
+                val file = when {
+                    imageFile != null -> imageFile
+                    else -> copyImageFromCache(imageUrl, tmpDir, filename)
+                        ?: downloadImage(currentPage, download.source, tmpDir, filename)
+                }
+
+                currentPage.uri = file.uri
+                currentPage.progress = 100
+                currentPage.status = Page.State.Ready
+                notifier.onProgressChange(download)
+                return
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
+                if (error is PageListChangedException) throw error
+
+                val statusCode = (error as? HttpException)?.code
+                val refreshedIndexes = refreshedPageIndexes.computeIfAbsent(download) {
+                    ConcurrentHashMap.newKeySet<Int>()
+                }
+                if (DownloadRetryPolicy.shouldRefreshPageList(statusCode, page.index in refreshedIndexes)) {
+                    refreshedIndexes.add(page.index)
+                    val updatedPage = try {
+                        refreshPageList(download, currentPage, tmpDir)
+                            ?: throw error
+                    } catch (refreshError: Throwable) {
+                        if (refreshError is CancellationException || refreshError is PageListChangedException) {
+                            throw refreshError
+                        }
+                        error.addSuppressed(refreshError)
+                        null
+                    }
+                    if (updatedPage != null && updatedPage !== currentPage) {
+                        currentPage = updatedPage
+                        continue
+                    }
+                }
+
+                currentPage.progress = 0
+                currentPage.status = Page.State.Error(error)
+                notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
+                return
             }
-
-            // When the page is ready, set page path, progress (just in case) and status
-            page.uri = file.uri
-            page.progress = 100
-            page.status = Page.State.Ready
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-            // A cancelled image call fails its read with an IOException
-            currentCoroutineContext().ensureActive()
-            // Mark this page as error and allow to download the remaining
-            page.progress = 0
-            page.status = Page.State.Error(e)
-            notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
         }
     }
 
-    /**
-     * Downloads the image from network to a file in tmpDir.
-     *
-     * @param page the page to download.
-     * @param source the source of the page.
-     * @param tmpDir the temporary directory of the download.
-     * @param filename the filename of the image.
-     */
+    private suspend fun refreshPageListForRetry(download: Download, tmpDir: UniFile) =
+        pageListRefreshMutex.withLock {
+            val currentPages = download.pages ?: return@withLock
+            val refreshedPages = retryDownloadRequest {
+                download.source.getPageList(download.chapter.toSChapter())
+            }.mapIndexed { index, refreshed ->
+                Page(index, refreshed.url, refreshed.imageUrl, refreshed.uri)
+            }
+            if (refreshedPages.isEmpty()) {
+                throw IOException(context.stringResource(MR.strings.page_list_empty_error))
+            }
+
+            if (refreshedPages.size != currentPages.size) {
+                tmpDir.listFiles().orEmpty().forEach { it.delete() }
+                download.pages = refreshedPages
+                throw PageListChangedException(clearTemporaryDirectory = true)
+            }
+
+            var linksChanged = false
+            val updatedPages = currentPages.mapIndexed { index, oldPage ->
+                val newPage = refreshedPages[index]
+                if (oldPage.url != newPage.url || oldPage.imageUrl != newPage.imageUrl) {
+                    linksChanged = true
+                    val digitCount = currentPages.size.toString().length.coerceAtLeast(3)
+                    val filename = "%0${digitCount}d".format(Locale.ENGLISH, index + 1)
+                    tmpDir.listFiles().orEmpty()
+                        .filter { file ->
+                            val name = file.name.orEmpty()
+                            name.startsWith("$filename.") || name.startsWith("${filename}__001.")
+                        }
+                        .forEach { it.delete() }
+                    newPage
+                } else {
+                    oldPage
+                }
+            }
+            download.pages = updatedPages
+            if (linksChanged) throw PageListChangedException(clearTemporaryDirectory = false)
+        }
+
+    private suspend fun refreshPageList(download: Download, failedPage: Page, tmpDir: UniFile): Page? =
+        pageListRefreshMutex.withLock {
+            val currentPages = download.pages.orEmpty()
+            val currentPage = currentPages.getOrNull(failedPage.index)
+            if (
+                currentPage != null &&
+                currentPage !== failedPage &&
+                (currentPage.url != failedPage.url || currentPage.imageUrl != failedPage.imageUrl)
+            ) {
+                return@withLock currentPage
+            }
+
+            val refreshedPages = retryDownloadRequest {
+                download.source.getPageList(download.chapter.toSChapter())
+            }.mapIndexed { index, refreshed ->
+                Page(index, refreshed.url, refreshed.imageUrl, refreshed.uri)
+            }
+            if (refreshedPages.isEmpty()) {
+                throw IOException(context.stringResource(MR.strings.page_list_empty_error))
+            }
+
+            if (refreshedPages.size != currentPages.size) {
+                tmpDir.listFiles().orEmpty().forEach { it.delete() }
+                download.pages = refreshedPages
+                throw PageListChangedException(clearTemporaryDirectory = true)
+            }
+
+            var linksChanged = false
+            val updatedPages = currentPages.mapIndexed { index, oldPage ->
+                val newPage = refreshedPages[index]
+                if (oldPage.url != newPage.url || oldPage.imageUrl != newPage.imageUrl) {
+                    linksChanged = true
+                    val digitCount = currentPages.size.toString().length.coerceAtLeast(3)
+                    val filename = "%0${digitCount}d".format(Locale.ENGLISH, index + 1)
+                    tmpDir.listFiles().orEmpty()
+                        .filter { file ->
+                            val name = file.name.orEmpty()
+                            name.startsWith("$filename.") || name.startsWith("${filename}__001.")
+                        }
+                        .forEach { it.delete() }
+                    newPage
+                } else {
+                    oldPage
+                }
+            }
+            download.pages = updatedPages
+            if (linksChanged) throw PageListChangedException(clearTemporaryDirectory = false)
+            updatedPages.getOrNull(failedPage.index)
+        }
+
+    private suspend fun <T> retryDownloadRequest(block: suspend () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
+                val statusCode = when (error) {
+                    is HttpException -> error.code
+                    is IOException -> null
+                    else -> throw error
+                }
+                val waitMillis = DownloadRetryPolicy.retryDelayMillis(statusCode, attempt) ?: throw error
+                delay(waitMillis)
+                attempt++
+            }
+        }
+    }
+
     private suspend fun downloadImage(page: Page, source: HttpSource, tmpDir: UniFile, filename: String): UniFile {
         page.status = Page.State.DownloadImage
         page.progress = 0
-        return flow {
+        var attempt = 0
+        while (true) {
             val file = tmpDir.findFile("$filename.tmp")
                 ?: tmpDir.createFile("$filename.tmp")!!
-
             try {
                 source.getImage(page, file.length()).use {
                     it.body.source().saveTo(
-                        // If the server supports partial downloads (HTTP 206),
-                        // append to the existing file.
-                        // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
                     val extension = getImageExtension(it, file)
                     file.renameTo("$filename.$extension")
                 }
-            } catch (e: HttpException) {
-                if (e.code == 416) {
-                    file.delete()
-                }
-                throw e
+                return file
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
+                val statusCode = (error as? HttpException)?.code
+                if (statusCode == 416) file.delete()
+                val waitMillis = when {
+                    error is IOException -> DownloadRetryPolicy.retryDelayMillis(null, attempt)
+                    statusCode != null -> DownloadRetryPolicy.retryDelayMillis(statusCode, attempt)
+                    else -> null
+                } ?: throw error
+                delay(waitMillis)
+                attempt++
             }
-            emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
-                    delay((2L shl attempt.toInt()).seconds)
-                    true
-                } else {
-                    false
-                }
-            }
-            .first()
     }
 
     /**
@@ -747,7 +928,7 @@ class Downloader(
         return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
     }
 
-    private fun addAllToQueue(downloads: List<Download>) {
+    private fun addAllToQueue(downloads: List<Download>, persist: Boolean = true) {
         _queueState.update { queue ->
             // Callers filter off the queue's thread, so a chapter may have been queued in the meantime
             val queuedChapterIds = queue.mapTo(HashSet()) { it.chapter.id }
@@ -755,7 +936,7 @@ class Downloader(
             toAdd.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(toAdd)
+            if (persist) store.addAll(toAdd)
             queue + toAdd
         }
     }
@@ -820,9 +1001,11 @@ class Downloader(
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
-            downloads.forEach { it.status = Download.State.QUEUE }
-            store.clear()
-            store.addAll(downloads)
+            downloads.forEach {
+                if (it.status == Download.State.ERROR) downloadsNeedingPageRefresh.add(it)
+                it.status = Download.State.QUEUE
+            }
+            store.replaceAll(downloads)
             downloads
         }
     }
@@ -852,6 +1035,8 @@ class Downloader(
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
 }
+
+private class PageListChangedException(val clearTemporaryDirectory: Boolean) : Exception()
 
 // Arbitrary minimum required space to start a download: 200 MB
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024

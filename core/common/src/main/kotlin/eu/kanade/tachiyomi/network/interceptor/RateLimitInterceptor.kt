@@ -98,8 +98,8 @@ internal class RateLimitInterceptor(
                     } else if (hasRemovedExpired) {
                         break
                     } else {
-                        try { // wait for the first entry to expire, or notified by cached response
-                            (requestQueue as Object).wait(requestQueue.first - periodStart)
+                        try { // Recheck cancellation while waiting for the first permit to expire.
+                            (requestQueue as Object).wait((requestQueue.first - periodStart).coerceAtMost(100L))
                         } catch (_: InterruptedException) {
                             continue
                         }

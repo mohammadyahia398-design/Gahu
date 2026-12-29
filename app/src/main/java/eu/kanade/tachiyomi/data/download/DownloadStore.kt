@@ -48,6 +48,14 @@ class DownloadStore(
         }
     }
 
+    /** Replaces the persisted queue atomically. */
+    fun replaceAll(downloads: List<Download>) {
+        preferences.edit {
+            clear()
+            downloads.forEach { putString(getKey(it), serialize(it)) }
+        }
+    }
+
     /**
      * Removes a download from the store.
      *
@@ -110,8 +118,6 @@ class DownloadStore(
             }
         }
 
-        // Clear the store, downloads will be added again immediately.
-        clear()
         return downloads
     }
 
