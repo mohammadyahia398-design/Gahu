@@ -390,15 +390,19 @@ class Downloader(
         }
 
         if (autoStart) {
-            // A manually requested failed chapter must be eligible again, even while the engine is running.
-            editQueue {
-                _queueState.update { queue ->
-                    queue.onEach { download ->
-                        if (
-                            download.chapter.id in requestedChapterIds &&
-                            download.status == Download.State.ERROR
-                        ) {
-                            download.status = Download.State.QUEUE
+            val hasRequestedErrors = queueState.value.any {
+                it.chapter.id in requestedChapterIds && it.status == Download.State.ERROR
+            }
+            if (hasRequestedErrors) {
+                editQueue {
+                    _queueState.update { queue ->
+                        queue.onEach { download ->
+                            if (
+                                download.chapter.id in requestedChapterIds &&
+                                download.status == Download.State.ERROR
+                            ) {
+                                download.status = Download.State.QUEUE
+                            }
                         }
                     }
                 }
