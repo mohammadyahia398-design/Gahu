@@ -26,4 +26,4 @@ internal object DownloadRetryPolicy {
         !alreadyRefreshed && (statusCode == 401 || statusCode == 403)
 }
 
-private class PageListChangedException(val clearTemporaryDirectory: Boolean) : Exception()
+internal class PageListChangedException(val clearTemporaryDirectory: Boolean) : Exception()

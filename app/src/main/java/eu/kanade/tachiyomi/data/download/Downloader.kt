@@ -106,6 +106,7 @@ class Downloader(
 
     private val restoreComplete = CompletableDeferred<Unit>()
     private val pageListRefreshMutex = Mutex()
+    private val refreshedPageIndexes = ConcurrentHashMap<Download, MutableSet<Int>>()
 
     /**
      * Whether the downloader is running.
@@ -356,6 +357,7 @@ class Downloader(
             notifier.onError(e.message)
             stopIfCurrent(owner)
         } finally {
+            refreshedPageIndexes.remove(download)
             // Also when the chapter fails before its pages, so the source moves on to the next one
             pagesStarted.complete(Unit)
         }
@@ -563,7 +565,6 @@ class Downloader(
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile) {
         var currentPage = page
-        var refreshedPageList = false
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
 
@@ -596,8 +597,11 @@ class Downloader(
                 if (error is PageListChangedException) throw error
 
                 val statusCode = (error as? HttpException)?.code
-                if (DownloadRetryPolicy.shouldRefreshPageList(statusCode, refreshedPageList)) {
-                    refreshedPageList = true
+                val refreshedIndexes = refreshedPageIndexes.computeIfAbsent(download) {
+                    ConcurrentHashMap.newKeySet<Int>()
+                }
+                if (DownloadRetryPolicy.shouldRefreshPageList(statusCode, page.index in refreshedIndexes)) {
+                    refreshedIndexes.add(page.index)
                     val updatedPage = try {
                         refreshPageList(download, currentPage, tmpDir)
                             ?: throw error
