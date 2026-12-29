@@ -63,9 +63,15 @@ class DownloadManager(
      * Starts the download worker, which runs the downloader.
      */
     fun startDownloads() {
-        if (downloader.isRunning) return
+        if (downloadPreferences.downloadsPaused.get() || downloader.isRunning) return
 
         DownloadWorker.start(context)
+    }
+
+    /** Resumes a manually paused queue. */
+    fun resumeDownloads() {
+        downloadPreferences.downloadsPaused.set(false)
+        startDownloads()
     }
 
     /**
@@ -101,6 +107,7 @@ class DownloadManager(
     }
 
     suspend fun startDownloadNow(chapterId: Long) {
+        downloadPreferences.downloadsPaused.set(false)
         // If not in queue try to start a new download
         val toAdd = getQueuedDownloadOrNull(chapterId) ?: downloadFromChapterId(chapterId) ?: return
         downloader.updateQueue { queue ->
