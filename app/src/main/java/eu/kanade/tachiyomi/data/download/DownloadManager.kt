@@ -68,6 +68,11 @@ class DownloadManager(
         DownloadWorker.start(context)
     }
 
+    fun startDownloadsAutomatically() {
+        if (downloadPreferences.downloadsPaused.get() || downloader.isRunning) return
+        DownloadWorker.start(context)
+    }
+
     /** Resumes a manually paused queue. */
     fun resumeDownloads() {
         downloadPreferences.downloadsPaused.set(false)
@@ -174,7 +179,7 @@ class DownloadManager(
             val chapterIds = downloads.mapTo(HashSet()) { it.chapter.id }
             downloads + queue.filter { it.chapter.id !in chapterIds }
         }
-        if (!downloadPreferences.downloadsPaused.get()) startDownloads()
+        startDownloadsAutomatically()
     }
 
     /**
