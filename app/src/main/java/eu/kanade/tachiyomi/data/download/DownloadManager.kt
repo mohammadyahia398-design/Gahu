@@ -158,7 +158,9 @@ class DownloadManager(
 
     suspend fun downloadChaptersManually(manga: Manga, chapters: List<Chapter>) {
         downloadPreferences.downloadsPaused.set(false)
-        downloadChapters(manga, chapters)
+        if (downloader.queueChaptersManually(manga, chapters) && !downloader.isRunning) {
+            DownloadWorker.start(context)
+        }
     }
 
     /**

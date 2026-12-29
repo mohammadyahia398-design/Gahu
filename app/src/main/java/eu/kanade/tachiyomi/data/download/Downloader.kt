@@ -383,7 +383,18 @@ class Downloader(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      * @return true if the downloader should be started.
      */
-    suspend fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): Boolean {
+    suspend fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): Boolean =
+        queueChaptersInternal(manga, chapters, autoStart, retryErrors = false)
+
+    suspend fun queueChaptersManually(manga: Manga, chapters: List<Chapter>): Boolean =
+        queueChaptersInternal(manga, chapters, autoStart = true, retryErrors = true)
+
+    private suspend fun queueChaptersInternal(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean,
+        retryErrors: Boolean,
+    ): Boolean {
         if (chapters.isEmpty()) return false
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
@@ -406,7 +417,7 @@ class Downloader(
         }
 
         if (autoStart) {
-            val hasRequestedErrors = queueState.value.any {
+            val hasRequestedErrors = retryErrors && queueState.value.any {
                 it.chapter.id in requestedChapterIds && it.status == Download.State.ERROR
             }
             if (hasRequestedErrors) {
@@ -448,7 +459,9 @@ class Downloader(
             }
 
             return chaptersToQueue.isNotEmpty() ||
-                queueState.value.any { it.chapter.id in requestedChapterIds }
+                queueState.value.any {
+                    it.chapter.id in requestedChapterIds && it.status != Download.State.ERROR
+                }
         }
         return false
     }
