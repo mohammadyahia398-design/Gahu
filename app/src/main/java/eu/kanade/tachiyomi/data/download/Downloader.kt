@@ -26,6 +26,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -614,6 +616,7 @@ class Downloader(
                 return
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
                 if (error is PageListChangedException) throw error
 
                 val statusCode = (error as? HttpException)?.code
@@ -743,6 +746,7 @@ class Downloader(
                 return block()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
                 val statusCode = when (error) {
                     is HttpException -> error.code
                     is IOException -> null
@@ -773,6 +777,7 @@ class Downloader(
                 return file
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                currentCoroutineContext().ensureActive()
                 val statusCode = (error as? HttpException)?.code
                 if (statusCode == 416) file.delete()
                 val waitMillis = when {
