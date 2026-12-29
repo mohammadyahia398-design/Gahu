@@ -36,9 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -66,6 +64,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -106,6 +105,7 @@ class Downloader(
     private var downloaderJob: Job? = null
 
     private val restoreComplete = CompletableDeferred<Unit>()
+    private val pageListRefreshMutex = Mutex()
 
     /**
      * Whether the downloader is running.
@@ -492,7 +492,7 @@ class Downloader(
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
-                val pages = download.source.getPageList(download.chapter.toSChapter())
+                val pages = retryDownloadRequest { download.source.getPageList(download.chapter.toSChapter()) }
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -511,16 +511,6 @@ class Downloader(
                     slots.acquire()
                     // Released on completion, since a page canceled before it starts never runs its body
                     launch(Dispatchers.IO) {
-                        // Fetch image URL if necessary
-                        if (page.imageUrl.isNullOrEmpty()) {
-                            page.status = Page.State.LoadPage
-                            try {
-                                page.imageUrl = download.source.getImageUrl(page)
-                            } catch (e: Throwable) {
-                                page.status = Page.State.Error(e)
-                            }
-                        }
-
                         getOrDownloadImage(page, download, tmpDir)
                         notifier.onProgressChange(download)
                     }.invokeOnCompletion { slots.release() }
@@ -553,9 +543,11 @@ class Downloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = Download.State.DOWNLOADED
+        } catch (error: PageListChangedException) {
+            if (error.clearTemporaryDirectory) tmpDir.delete()
+            downloadChapter(download, slots, pagesStarted)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
             download.status = Download.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
@@ -570,87 +562,166 @@ class Downloader(
      * @param tmpDir the temporary directory of the download.
      */
     private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile) {
-        // If the image URL is empty, do nothing
-        if (page.imageUrl == null) {
-            return
-        }
-
+        var currentPage = page
+        var refreshedPageList = false
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
 
-        // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
-        }
+        while (true) {
+            try {
+                if (currentPage.imageUrl.isNullOrEmpty()) {
+                    currentPage.status = Page.State.LoadPage
+                    currentPage.imageUrl = retryDownloadRequest {
+                        download.source.getImageUrl(currentPage)
+                    }
+                }
 
-        try {
-            // If the image is already downloaded, do nothing. Otherwise download from network
-            val file = when {
-                imageFile != null -> imageFile
-                else -> copyImageFromCache(page.imageUrl!!, tmpDir, filename)
-                    ?: downloadImage(page, download.source, tmpDir, filename)
+                val imageUrl = currentPage.imageUrl ?: return
+                val imageFile = tmpDir.listFiles()?.firstOrNull {
+                    isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
+                }
+                val file = when {
+                    imageFile != null -> imageFile
+                    else -> copyImageFromCache(imageUrl, tmpDir, filename)
+                        ?: downloadImage(currentPage, download.source, tmpDir, filename)
+                }
+
+                currentPage.uri = file.uri
+                currentPage.progress = 100
+                currentPage.status = Page.State.Ready
+                notifier.onProgressChange(download)
+                return
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (error is PageListChangedException) throw error
+
+                val statusCode = (error as? HttpException)?.code
+                if (DownloadRetryPolicy.shouldRefreshPageList(statusCode, refreshedPageList)) {
+                    refreshedPageList = true
+                    val updatedPage = try {
+                        refreshPageList(download, currentPage, tmpDir)
+                            ?: throw error
+                    } catch (refreshError: Throwable) {
+                        if (refreshError is CancellationException || refreshError is PageListChangedException) {
+                            throw refreshError
+                        }
+                        error.addSuppressed(refreshError)
+                        null
+                    }
+                    if (updatedPage != null && updatedPage !== currentPage) {
+                        currentPage = updatedPage
+                        continue
+                    }
+                }
+
+                currentPage.progress = 0
+                currentPage.status = Page.State.Error(error)
+                notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
+                return
             }
-
-            // When the page is ready, set page path, progress (just in case) and status
-            page.uri = file.uri
-            page.progress = 100
-            page.status = Page.State.Ready
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-            // A cancelled image call fails its read with an IOException
-            currentCoroutineContext().ensureActive()
-            // Mark this page as error and allow to download the remaining
-            page.progress = 0
-            page.status = Page.State.Error(e)
-            notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
         }
     }
 
-    /**
-     * Downloads the image from network to a file in tmpDir.
-     *
-     * @param page the page to download.
-     * @param source the source of the page.
-     * @param tmpDir the temporary directory of the download.
-     * @param filename the filename of the image.
-     */
+    private suspend fun refreshPageList(download: Download, failedPage: Page, tmpDir: UniFile): Page? =
+        pageListRefreshMutex.withLock {
+            val currentPages = download.pages.orEmpty()
+            val currentPage = currentPages.getOrNull(failedPage.index)
+            if (
+                currentPage != null &&
+                currentPage !== failedPage &&
+                (currentPage.url != failedPage.url || currentPage.imageUrl != failedPage.imageUrl)
+            ) {
+                return@withLock currentPage
+            }
+
+            val refreshedPages = retryDownloadRequest {
+                download.source.getPageList(download.chapter.toSChapter())
+            }.mapIndexed { index, refreshed ->
+                Page(index, refreshed.url, refreshed.imageUrl, refreshed.uri)
+            }
+            if (refreshedPages.isEmpty()) {
+                throw IOException(context.stringResource(MR.strings.page_list_empty_error))
+            }
+
+            if (refreshedPages.size != currentPages.size) {
+                tmpDir.listFiles().orEmpty().forEach { it.delete() }
+                download.pages = refreshedPages
+                throw PageListChangedException(clearTemporaryDirectory = true)
+            }
+
+            var linksChanged = false
+            val updatedPages = currentPages.mapIndexed { index, oldPage ->
+                val newPage = refreshedPages[index]
+                if (oldPage.url != newPage.url || oldPage.imageUrl != newPage.imageUrl) {
+                    linksChanged = true
+                    val digitCount = currentPages.size.toString().length.coerceAtLeast(3)
+                    val filename = "%0${digitCount}d".format(Locale.ENGLISH, index + 1)
+                    tmpDir.listFiles().orEmpty()
+                        .filter { file ->
+                            val name = file.name.orEmpty()
+                            name.startsWith("$filename.") || name.startsWith("${filename}__001.")
+                        }
+                        .forEach { it.delete() }
+                    newPage
+                } else {
+                    oldPage
+                }
+            }
+            download.pages = updatedPages
+            if (linksChanged) throw PageListChangedException(clearTemporaryDirectory = false)
+            updatedPages.getOrNull(failedPage.index)
+        }
+
+    private suspend fun <T> retryDownloadRequest(block: suspend () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val statusCode = when (error) {
+                    is HttpException -> error.code
+                    is IOException -> null
+                    else -> throw error
+                }
+                val waitMillis = DownloadRetryPolicy.retryDelayMillis(statusCode, attempt) ?: throw error
+                delay(waitMillis)
+                attempt++
+            }
+        }
+    }
+
     private suspend fun downloadImage(page: Page, source: HttpSource, tmpDir: UniFile, filename: String): UniFile {
         page.status = Page.State.DownloadImage
         page.progress = 0
-        return flow {
+        var attempt = 0
+        while (true) {
             val file = tmpDir.findFile("$filename.tmp")
                 ?: tmpDir.createFile("$filename.tmp")!!
-
             try {
                 source.getImage(page, file.length()).use {
                     it.body.source().saveTo(
-                        // If the server supports partial downloads (HTTP 206),
-                        // append to the existing file.
-                        // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
                     val extension = getImageExtension(it, file)
                     file.renameTo("$filename.$extension")
                 }
-            } catch (e: HttpException) {
-                if (e.code == 416) {
-                    file.delete()
-                }
-                throw e
+                return file
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val statusCode = (error as? HttpException)?.code
+                if (statusCode == 416) file.delete()
+                val waitMillis = when {
+                    error is IOException -> DownloadRetryPolicy.retryDelayMillis(null, attempt)
+                    statusCode != null -> DownloadRetryPolicy.retryDelayMillis(statusCode, attempt)
+                    else -> null
+                } ?: throw error
+                delay(waitMillis)
+                attempt++
             }
-            emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
-                    delay((2L shl attempt.toInt()).seconds)
-                    true
-                } else {
-                    false
-                }
-            }
-            .first()
     }
+
 
     /**
      * Copies the image from cache to file in tmpDir, or returns null when it isn't cached.
