@@ -390,8 +390,6 @@ class Downloader(
         }
 
         if (autoStart) {
-            downloadPreferences.downloadsPaused.set(false)
-
             // A manually requested failed chapter must be eligible again, even while the engine is running.
             editQueue {
                 _queueState.update { queue ->
