@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.lifecycle.asFlow
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -21,10 +24,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.R
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -59,30 +65,67 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         )
     }
 
-    override suspend fun doWork(): Result {
-        var networkIssue = networkIssue()
-        if (networkIssue != null) {
-            downloader.stop(networkIssue)
-            return Result.failure()
-        }
-
-        if (!downloader.start()) return Result.failure()
-
+    override suspend fun doWork(): Result = workMutex.withLock {
         try {
             setForegroundSafely()
+            val deadline = android.os.SystemClock.elapsedRealtime() + NETWORK_WAIT_TIMEOUT_MS
+            var consecutiveFailures = 0
 
-            while (networkIssue == null && downloader.isRunning) {
+            while (true) {
+                if (isStopped) {
+                    withContext(NonCancellable) { downloader.suspendForNetwork() }
+                    return@withLock Result.retry()
+                }
+
+                val issue = networkIssue()
+                if (issue == null) {
+                    consecutiveFailures = 0
+                    break
+                }
+
+                consecutiveFailures++
+                if (consecutiveFailures >= NETWORK_FAILURE_THRESHOLD) {
+                    downloader.suspendForNetwork()
+                    if (android.os.SystemClock.elapsedRealtime() >= deadline) return@withLock Result.retry()
+                }
                 delay(1.seconds)
-                networkIssue = networkIssue()
             }
+
+            if (!downloader.start()) return@withLock Result.success()
+
+            while (downloader.isRunning) {
+                if (isStopped) {
+                    withContext(NonCancellable) { downloader.suspendForNetwork() }
+                    return@withLock Result.retry()
+                }
+
+                delay(1.seconds)
+                val issue = networkIssue()
+                if (issue == null) {
+                    consecutiveFailures = 0
+                    continue
+                }
+
+                consecutiveFailures++
+                if (consecutiveFailures >= NETWORK_FAILURE_THRESHOLD) {
+                    downloader.suspendForNetwork()
+                    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                        if (isStopped) return@withLock Result.retry()
+                        if (networkIssue() == null) break
+                        delay(1.seconds)
+                    }
+                    if (networkIssue() != null) return@withLock Result.retry()
+                    if (!downloader.start()) return@withLock Result.success()
+                    consecutiveFailures = 0
+                }
+            }
+
+            Result.success()
         } finally {
-            // Stopped by WorkManager means already canceled, and taking the lock would then throw instead of stopping
-            if (downloader.isRunning && (networkIssue != null || isStopped)) {
-                withContext(NonCancellable) { downloader.stop(networkIssue) }
+            if (isStopped) {
+                withContext(NonCancellable) { downloader.suspendForNetwork() }
             }
         }
-
-        return Result.success()
     }
 
     private fun networkIssue(): String? {
@@ -97,9 +140,18 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
 
     companion object {
         private const val TAG = "Downloader"
+        private const val NETWORK_FAILURE_THRESHOLD = 3
+        private const val NETWORK_WAIT_TIMEOUT_MS = 5 * 60 * 1000L
+        private val workMutex = Mutex()
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
             WorkManager.getInstance(context)

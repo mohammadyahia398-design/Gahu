@@ -160,6 +160,15 @@ class Downloader(
         if (downloaderJob === owner && owner.isActive) stopLocked()
     }
 
+    /** Returns in-flight chapters to the queue without recording a manual pause. */
+    suspend fun suspendForNetwork() = lock.withLock {
+        cancelDownloaderJob()
+        queueState.value
+            .filter { it.status == Download.State.DOWNLOADING }
+            .forEach { it.status = Download.State.QUEUE }
+        isPaused = false
+    }
+
     /**
      * Pauses and stops the downloader, keeping the queue for a later start
      */
