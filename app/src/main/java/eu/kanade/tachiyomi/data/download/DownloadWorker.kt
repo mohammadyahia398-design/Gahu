@@ -68,7 +68,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
     override suspend fun doWork(): Result = workMutex.withLock {
         try {
             setForegroundSafely()
-            val deadline = android.os.SystemClock.elapsedRealtime() + NETWORK_WAIT_TIMEOUT_MS
+            var deadline = android.os.SystemClock.elapsedRealtime() + NETWORK_WAIT_TIMEOUT_MS
             var consecutiveFailures = 0
 
             while (true) {
@@ -80,6 +80,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
                 val issue = networkIssue()
                 if (issue == null) {
                     consecutiveFailures = 0
+                    deadline = android.os.SystemClock.elapsedRealtime() + NETWORK_WAIT_TIMEOUT_MS
                     break
                 }
 
@@ -103,6 +104,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
                 val issue = networkIssue()
                 if (issue == null) {
                     consecutiveFailures = 0
+                    deadline = android.os.SystemClock.elapsedRealtime() + NETWORK_WAIT_TIMEOUT_MS
                     continue
                 }
 
@@ -151,7 +153,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build(),
                 )
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
             WorkManager.getInstance(context)
