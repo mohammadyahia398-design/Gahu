@@ -147,10 +147,18 @@ class DownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        if (downloader.queueChapters(manga, chapters, autoStart) && autoStart) {
-            downloadPreferences.downloadsPaused.set(false)
-            if (!downloader.isRunning) DownloadWorker.start(context)
+        if (
+            downloader.queueChapters(manga, chapters, autoStart) &&
+            !downloadPreferences.downloadsPaused.get() &&
+            !downloader.isRunning
+        ) {
+            DownloadWorker.start(context)
         }
+    }
+
+    suspend fun downloadChaptersManually(manga: Manga, chapters: List<Chapter>) {
+        downloadPreferences.downloadsPaused.set(false)
+        downloadChapters(manga, chapters)
     }
 
     /**
@@ -164,7 +172,7 @@ class DownloadManager(
             val chapterIds = downloads.mapTo(HashSet()) { it.chapter.id }
             downloads + queue.filter { it.chapter.id !in chapterIds }
         }
-        startDownloads()
+        if (!downloadPreferences.downloadsPaused.get()) startDownloads()
     }
 
     /**

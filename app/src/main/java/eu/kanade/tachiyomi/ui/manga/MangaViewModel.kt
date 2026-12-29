@@ -843,7 +843,7 @@ class MangaViewModel(
      */
     private suspend fun downloadChapters(chapters: List<Chapter>) {
         val manga = successState?.manga ?: return
-        downloadManager.downloadChapters(manga, chapters)
+        downloadManager.downloadChaptersManually(manga, chapters)
     }
 
     /**
