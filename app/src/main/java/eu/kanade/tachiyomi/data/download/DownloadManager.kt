@@ -351,6 +351,7 @@ class DownloadManager(
         for ((manga, chapters) in pendingChapters) {
             val source = sourceManager.get(manga.source) ?: continue
             deleteChapters(chapters, manga, source)
+            pendingDeleter.removePendingChapters(manga, chapters)
         }
     }
 
