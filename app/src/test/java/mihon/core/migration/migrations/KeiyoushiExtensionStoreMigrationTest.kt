@@ -1,6 +1,5 @@
 package mihon.core.migration.migrations
 
-import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 

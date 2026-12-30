@@ -20,7 +20,7 @@ internal const val KEIYOUSHI_SIGNING_KEY = "9add655a78e96c4ec7a53ef89dccb557cb5d
 class KeiyoushiExtensionStoreMigration(
     private val repository: ExtensionStoreRepository,
 ) : Migration {
-    override val version: Float = ALWAYS
+    override val version: Float = Migration.ALWAYS
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean = withContext(Dispatchers.IO) {
         val stores = repository.getAll()
