@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -31,7 +32,7 @@ import tachiyomi.source.local.isLocal
 
 abstract class SearchViewModel(
     initialState: State = State(),
-    sourcePreferences: SourcePreferences,
+    private val sourcePreferences: SourcePreferences,
     private val sourceManager: SourceManager,
     private val extensionManager: ExtensionManager,
     private val networkToLocalManga: NetworkToLocalManga,
