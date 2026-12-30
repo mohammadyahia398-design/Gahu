@@ -81,7 +81,16 @@ class ExtensionStoreRepositoryImpl(
                         }
                     }
                     .getOrNull()
-                    ?.let { store.indexUrl to it }
+                    ?.let { updatedStore ->
+                        if (store.signingKey != "NO_SIGNING_KEY" && store.signingKey != updatedStore.signingKey) {
+                            logcat(LogPriority.ERROR) {
+                                "Rejected signing key change for extension store '${store.name} (${store.indexUrl})'"
+                            }
+                            null
+                        } else {
+                            store.indexUrl to updatedStore
+                        }
+                    }
             }
             database.transaction {
                 refreshed.forEach { (indexUrl, store) ->
@@ -114,23 +123,23 @@ class ExtensionStoreRepositoryImpl(
     }
 
     override suspend fun fetchExtensions(): List<Extension.Available> {
-        return try {
-            supervisorScope {
-                database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList().map { store ->
-                    async {
-                        service.getExtensions(store).onFailure {
-                            this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
-                                "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
-                            }
+        return supervisorScope {
+            val results = database.extension_storeQueries.getAll(::extensionStoreMapper).awaitAsList().map { store ->
+                async {
+                    service.getExtensions(store).onFailure {
+                        this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
+                            "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
                         }
                     }
                 }
-                    .awaitAll()
-                    .flatMap { it.getOrDefault(emptyList()) }
+            }.awaitAll()
+
+            if (results.isNotEmpty() && results.all { it.isFailure }) {
+                throw results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                    ?: IllegalStateException("All extension stores failed to fetch")
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            emptyList()
+
+            results.flatMap { it.getOrDefault(emptyList()) }
         }
     }
 

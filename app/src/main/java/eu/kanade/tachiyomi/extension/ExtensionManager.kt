@@ -184,6 +184,7 @@ class ExtensionManager(
      */
     suspend fun findAvailableExtensions() {
         val extensions: List<Extension.Available> = try {
+            updateExtensionStores()
             fetchExtensions()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
