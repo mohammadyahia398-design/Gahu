@@ -115,8 +115,6 @@ class ExtensionManager(
         }
     }
 
-    private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages.isSet()
-
     suspend fun getLoadedExtensions(): List<Extension.Loaded> {
         initialized.await()
         return loadedExtensionMapFlow.value.values.toList()
@@ -242,7 +240,7 @@ class ExtensionManager(
      * the new languages will not be added to respect the user enabled choices.
      */
     private fun enableAdditionalSubLanguages(extensions: List<Extension.Available>) {
-        if (subLanguagesEnabledOnFirstRun || extensions.isEmpty()) {
+        if (preferences.enabledLanguages.isSet() || extensions.isEmpty()) {
             return
         }
 
@@ -253,13 +251,15 @@ class ExtensionManager(
             .map(Extension.Available.Source::lang)
 
         val deviceLanguage = Locale.getDefault().language
-        val defaultLanguages = preferences.enabledLanguages.defaultValue()
         val languagesToEnable = availableLanguages.filter {
             it != deviceLanguage && it.startsWith(deviceLanguage)
         }
 
-        preferences.enabledLanguages.set(defaultLanguages + languagesToEnable)
-        subLanguagesEnabledOnFirstRun = true
+        if (languagesToEnable.isEmpty()) {
+            return
+        }
+
+        preferences.enabledLanguages.set(preferences.enabledLanguages.defaultValue() + languagesToEnable)
     }
 
     /**
