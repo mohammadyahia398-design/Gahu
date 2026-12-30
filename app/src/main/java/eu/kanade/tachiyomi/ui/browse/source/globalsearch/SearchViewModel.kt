@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -50,8 +51,6 @@ abstract class SearchViewModel(
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
     private var searchJob: Job? = null
 
-    private val enabledLanguages = sourcePreferences.enabledLanguages.get()
-    private val disabledSources = sourcePreferences.disabledSources.get()
     protected val pinnedSources = sourcePreferences.pinnedSources.get()
 
     private var lastQuery: String? = null
@@ -73,6 +72,18 @@ abstract class SearchViewModel(
                 state.update { it.copy(onlyShowHasResults = onlyShowHasResults) }
             }
         }
+
+        viewModelScope.launch {
+            sourcePreferences.enabledLanguages.changes()
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest {
+                    if (!state.value.searchQuery.isNullOrBlank()) {
+                        lastSourceFilter = null
+                        search()
+                    }
+                }
+        }
     }
 
     @Composable
@@ -87,6 +98,8 @@ abstract class SearchViewModel(
     }
 
     open suspend fun getEnabledSources(): List<Source> {
+        val enabledLanguages = sourcePreferences.enabledLanguages.get()
+        val disabledSources = sourcePreferences.disabledSources.get()
         return sourceManager.getAll()
             .filter { (it.lang in enabledLanguages || it.isLocal()) && "${it.id}" !in disabledSources }
             .sortedWith(
