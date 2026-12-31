@@ -2,10 +2,13 @@ package eu.kanade.presentation.browse.components
 
 import android.util.DisplayMetrics
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -20,7 +23,6 @@ import eu.kanade.tachiyomi.data.coil.InstalledExtensionIcon
 import eu.kanade.tachiyomi.data.coil.InstalledSourceIcon
 import eu.kanade.tachiyomi.extension.model.Extension
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.roundedfilled.Dangerous
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import tachiyomi.domain.source.model.Source
 import tachiyomi.source.local.isLocal
@@ -90,11 +92,23 @@ fun ExtensionIcon(
                 modifier = modifier,
             )
         }
-        is Extension.NotLoaded -> Image(
-            imageVector = MaterialSymbols.RoundedFilled.Dangerous,
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
-            modifier = modifier.then(defaultModifier),
-        )
+        is Extension.NotLoaded -> {
+            val defaultIcon = painterResource(R.mipmap.ic_default_source)
+            Box(modifier = modifier.then(defaultModifier)) {
+                AsyncImage(
+                    model = InstalledExtensionIcon(extension.pkgName, extension.versionCode, density),
+                    contentDescription = null,
+                    placeholder = defaultIcon,
+                    error = defaultIcon,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Image(
+                    imageVector = MaterialSymbols.RoundedFilled.Warning,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
+                    modifier = Modifier.align(Alignment.TopEnd).size(16.dp),
+                )
+            }
+        }
     }
 }

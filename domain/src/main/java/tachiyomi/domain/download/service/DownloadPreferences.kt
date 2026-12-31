@@ -14,7 +14,7 @@ class DownloadPreferences(
 
     val downloadOnlyOverWifi: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_download_only_over_wifi_key",
-        true,
+        false,
     )
 
     val downloadsPaused: Preference<Boolean> = preferenceStore.getBoolean("downloads_paused", false)
